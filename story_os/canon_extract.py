@@ -26,8 +26,11 @@ from story_os.canon_store import CanonStore
 
 logger = logging.getLogger(__name__)
 
-IRREVERSIBLE = re.compile(r'\b(dead|died|killed|destroyed|gone|lost forever|'
-                          r'murdered|drowned)\b', re.I)
+# "line dead" (a phone cut off) and "gone through the door" are not permanent.
+IRREVERSIBLE = re.compile(r'\b(died|killed|destroyed|lost forever|murdered|drowned|'
+                          r'gone (?:forever|for good))\b'
+                          r'|(?<!line )(?<!phone )(?<!went )\bdead\b(?! (?:line|air|phone|signal|channel))',
+                          re.I)
 
 EXTRACT_SYSTEM = (
     'You are a continuity editor. From one scene of an audio script you '

@@ -2001,6 +2001,8 @@ Format each character as a detailed profile.
                     "episode_id": episode.get("episode_id"),
                     "title": episode.get("title"),
                     "series": episode.get("series"),
+                    "project_id": episode.get("project_id"),
+                    "season_number": episode.get("season_number"),
                     "episode_number": episode.get("episode_number"),
                     "status": episode.get("status", "draft"),
                     "created_at": episode.get("created_at"),

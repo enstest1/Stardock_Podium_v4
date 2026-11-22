@@ -73,3 +73,12 @@ def test_season_promise_carry_and_drop(tmp_path):
         assert [p['promise_id'] for p in roadmap.season_promise_audit('x')] == ['PR-3']
     series = CanonStore(tmp_path).open_promises(horizons=('series',))
     assert [p['promise_id'] for p in series] == ['PR-1']
+
+
+def test_irreversible_ignores_dead_phone_lines_and_exits():
+    from story_os.canon_extract import IRREVERSIBLE
+    for s in ('cut off, line dead after a sharp click', 'gone out through the steel door',
+              'the phone went dead', 'dead air on the station'):
+        assert not IRREVERSIBLE.search(s), s
+    for s in ('dead', 'died in the fire', 'killed by the storm', 'gone for good'):
+        assert IRREVERSIBLE.search(s), s

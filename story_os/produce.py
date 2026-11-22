@@ -171,9 +171,11 @@ def produce_episode(project_id: str, *, theme: Optional[str] = None,
             findings = writers_room.lint(script, names,
                                          editorial=project.capability('editorial'),
                                          store=CanonStore.for_episode(ep))
-            prev = [e.get('script') for e in ss.list_episodes()
-                    if e.get('project_id') == project_id and e.get('episode_id') != eid
-                    and e.get('script')]
+            prev = [s for s in ((ss.get_episode(e['episode_id']) or {}).get('script')
+                                for e in ss.list_episodes()
+                                if e.get('project_id') == project_id
+                                and e.get('episode_id') != eid and e.get('has_script'))
+                    if s]
             if project.capability('claims'):
                 from story_os.claims import check_script
                 findings += check_script(script, project_id)
