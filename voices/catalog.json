@@ -162,7 +162,12 @@
       "publishable": true,
       "auto_cast": true,
       "consent_record": null,
-      "used_by": []
+      "used_by": [
+        {
+          "project_id": "static_at_mesquite_flats",
+          "character": "extra"
+        }
+      ]
     },
     "kokoro:af_kore": {
       "voice_id": "kokoro:af_kore",
@@ -424,7 +429,12 @@
       "publishable": true,
       "auto_cast": true,
       "consent_record": null,
-      "used_by": []
+      "used_by": [
+        {
+          "project_id": "static_at_mesquite_flats",
+          "character": "margaret_hale"
+        }
+      ]
     },
     "kokoro:bf_alice": {
       "voice_id": "kokoro:bf_alice",
@@ -506,7 +516,12 @@
       "publishable": true,
       "auto_cast": true,
       "consent_record": null,
-      "used_by": []
+      "used_by": [
+        {
+          "project_id": "static_at_mesquite_flats",
+          "character": "felix_ward"
+        }
+      ]
     },
     "kokoro:bm_lewis": {
       "voice_id": "kokoro:bm_lewis",
@@ -1614,6 +1629,103 @@
         {
           "project_id": "the_proofing_hour",
           "character": "silas_crane"
+        }
+      ]
+    },
+    "design:jukebox_prophet": {
+      "voice_id": "design:jukebox_prophet",
+      "source": "designed",
+      "engine": "kokoro",
+      "kokoro_voice": "voices/designed/jukebox_prophet.pt",
+      "recipe": {
+        "am_onyx": 0.5,
+        "am_michael": 0.35,
+        "am_fenrir": 0.15
+      },
+      "gender": "male",
+      "accent": "american",
+      "traits": [
+        "deep baritone",
+        "unhurried",
+        "faint dusty rasp",
+        "warm but ominous",
+        "long pauses"
+      ],
+      "description": "Deep, unhurried baritone with a faint dusty rasp, like an old storyteller leaning against a jukebox. Warm but slightly ominous, with long pauses.",
+      "designed_for": "static_at_mesquite_flats",
+      "licence": "Apache-2.0 (blend of Kokoro-82M presets)",
+      "publishable": true,
+      "auto_cast": true,
+      "consent_record": null,
+      "created_at": 1795224065.9323213,
+      "used_by": [
+        {
+          "project_id": "static_at_mesquite_flats",
+          "character": "narrator"
+        }
+      ]
+    },
+    "design:midnight_dial": {
+      "voice_id": "design:midnight_dial",
+      "source": "designed",
+      "engine": "kokoro",
+      "kokoro_voice": "voices/designed/midnight_dial.pt",
+      "recipe": {
+        "af_river": 0.5,
+        "af_kore": 0.3,
+        "af_nicole": 0.2
+      },
+      "gender": "female",
+      "accent": "american",
+      "traits": [
+        "low-mid pitch",
+        "smooth",
+        "slightly smoky",
+        "measured",
+        "softens to near-whisper"
+      ],
+      "description": "Low-mid female pitch, smooth and slightly smoky, measured pace that softens into a near-whisper on air",
+      "designed_for": "static_at_mesquite_flats",
+      "licence": "Apache-2.0 (blend of Kokoro-82M presets)",
+      "publishable": true,
+      "auto_cast": true,
+      "consent_record": null,
+      "created_at": 1795224066.2816186,
+      "used_by": [
+        {
+          "project_id": "static_at_mesquite_flats",
+          "character": "della_reyes"
+        }
+      ]
+    },
+    "design:screen_door_hinge": {
+      "voice_id": "design:screen_door_hinge",
+      "source": "designed",
+      "engine": "kokoro",
+      "kokoro_voice": "voices/designed/screen_door_hinge.pt",
+      "recipe": {
+        "am_fenrir": 0.6,
+        "am_echo": 0.4
+      },
+      "gender": "male",
+      "accent": "american",
+      "traits": [
+        "low",
+        "gravelly",
+        "slow drawl",
+        "creaky texture"
+      ],
+      "description": "Low, gravelly male voice, slow drawl, with a creaky texture like an old screen door",
+      "designed_for": "static_at_mesquite_flats",
+      "licence": "Apache-2.0 (blend of Kokoro-82M presets)",
+      "publishable": true,
+      "auto_cast": true,
+      "consent_record": null,
+      "created_at": 1795224066.3877842,
+      "used_by": [
+        {
+          "project_id": "static_at_mesquite_flats",
+          "character": "owen_pike"
         }
       ]
     }

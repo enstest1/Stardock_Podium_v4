@@ -220,6 +220,10 @@ def produce_episode(project_id: str, *, theme: Optional[str] = None,
                 out['cues_missing'] = len(meta.get('cues_missing') or [])
                 return out
             fmt = projects.load_format(project_id)
+            try:      # guests/callers the script added get their own voices first
+                report['new_voices'] = projects.cast_new_speakers(project_id, script)
+            except Exception as e:
+                logger.warning('Casting new speakers failed (%s); they use the extra voice.', e)
             res = stage('audio', render, inputs=[projects.voices_path(project_id)],
                         config={'lines': _lines_of(script),
                                 'theme': [fmt.theme_intro_path, fmt.theme_outro_path,

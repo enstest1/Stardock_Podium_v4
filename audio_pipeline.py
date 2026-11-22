@@ -279,6 +279,12 @@ class AudioPipeline:
             return self._generate_episode_audio_impl(episode_id, options)
         from story_os import projects
         vpath = projects.voices_path(pid)
+        script = load_episode_script(episode_id)
+        if script and options.get('cast_new_speakers', True):
+            try:
+                projects.cast_new_speakers(pid, script)
+            except Exception as e:
+                logger.warning('Casting new speakers failed (%s); using the extra voice.', e)
         saved = (self.voice_config, self._dialogue, self._project_ctx)
         try:
             with open(vpath, 'r', encoding='utf-8') as f:

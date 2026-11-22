@@ -345,6 +345,118 @@ def cast_voices(project_id: str, identity: Identity,
     return voices
 
 
+_VARIANT_WORDS = {'older', 'younger', 'young', 'old', 'future', 'past', 'little',
+                  'adult', 'child', 'kid', 'teen', 'teenage', 'ghost', 'recorded',
+                  'voice', 'echo', 'tape', 'radio', 'distant', 'whispering'}
+
+
+def _speaker_lines(script: Dict[str, Any]) -> Dict[str, List[str]]:
+    out: Dict[str, List[str]] = {}
+    for sc in script.get('scenes') or []:
+        for ln in sc.get('lines') or []:
+            if ln.get('type') != 'dialogue':
+                continue
+            who = (ln.get('speaker') or ln.get('character') or '').strip()
+            if who:
+                out.setdefault(who, []).append((ln.get('content') or '').strip())
+    return out
+
+
+def _profile_new_speakers(names: Dict[str, List[str]], cast_keys: List[str]) -> Dict[str, Any]:
+    people = '\n'.join(f'- {n}: ' + ' | '.join(l[:120] for l in lines[:3])
+                       for n, lines in names.items())
+    system = ('You profile minor speakers in an audio drama script for voice '
+              'casting. Answer with JSON only.')
+    user = (f'EXISTING CAST KEYS: {", ".join(cast_keys)}\n\nNEW SPEAKERS (name: sample lines):\n'
+            f'{people}\n\nFor each new speaker return: same_as (an existing cast key if '
+            'this is the same person under another label, e.g. OLDER DELLA -> della_reyes, '
+            'otherwise null), gender (male|female), accent (american|british), '
+            'voice_description (age, tone, texture in under 15 words), on_phone '
+            '(true if heard over a phone or radio line).\n'
+            'Return JSON: {"speakers": [{"name": "...", "same_as": null, "gender": "...", '
+            '"accent": "...", "voice_description": "...", "on_phone": false}]}')
+    raw = _complete('editor', system, user, 1200)
+    data = _json_from(raw)
+    return {s['name']: s for s in data.get('speakers', []) if s.get('name')}
+
+
+def cast_new_speakers(project_id: str, script: Dict[str, Any], *,
+                      use_llm: bool = True, max_new: int = 8) -> Dict[str, Any]:
+    """Give every speaker the script adds (guests, callers) a voice of their own.
+
+    Speakers already in voices.json are left alone. A relabelled cast member
+    ("OLDER DELLA") becomes an alias of that character. Everyone else is cast
+    from the voice catalog (or a new Kokoro blend), avoiding voices this show
+    already uses, and saved to voices.json so they keep the voice in later
+    episodes. Beyond ``max_new`` speakers, the rest share the extra voice.
+    Returns ``{"added": {key: voice_id}, "aliased": {key: cast_key}}``.
+    """
+    from dialogue_engine import resolve_character_voice_config
+    path = voices_path(project_id)
+    voices = _read_json(path)
+    chars = voices.setdefault('characters', {})
+    aliases = voices.setdefault('aliases', {})
+    lines = _speaker_lines(script)
+    new = {n: l for n, l in lines.items()
+           if _canon(n) not in ('narrator', EXTRA_SPEAKER_KEY)
+           and not resolve_character_voice_config(n, voices)}
+    result: Dict[str, Any] = {'added': {}, 'aliased': {}}
+    if not new:
+        return result
+
+    # rule: "OLDER DELLA" -> della_reyes when the rest of the label is a variant word
+    known = {**{k: k for k in chars}, **aliases}
+    for n in list(new):
+        toks = [t for t in _canon(n).split('_') if t]
+        hits = {known[t] for t in toks if t in known}
+        if len(hits) == 1 and all(t in known or t in _VARIANT_WORDS for t in toks):
+            aliases[_canon(n)] = hits.pop()
+            result['aliased'][_canon(n)] = aliases[_canon(n)]
+            del new[n]
+
+    profiles: Dict[str, Any] = {}
+    if new and use_llm:
+        try:
+            profiles = _profile_new_speakers(new, [k for k in chars if k != EXTRA_SPEAKER_KEY])
+        except Exception as e:
+            logger.warning('Speaker profiling failed (%s); casting by rule.', e)
+    speakers = []
+    by_count = sorted(new, key=lambda n: -len(new[n]))
+    for i, n in enumerate(by_count[:max_new]):
+        pr = profiles.get(n) or next((v for k, v in profiles.items()
+                                      if _canon(k) == _canon(n)), {})
+        same = pr.get('same_as')
+        if same in chars:
+            aliases[_canon(n)] = same
+            result['aliased'][_canon(n)] = same
+            continue
+        gender = (pr.get('gender') or ('female' if i % 2 else 'male')).lower()
+        speakers.append({'key': _canon(n), 'name': n.title(),
+                         'gender': 'male' if gender.startswith('m') else 'female',
+                         'accent': pr.get('accent') or 'american',
+                         'voice_description': pr.get('voice_description') or 'guest',
+                         'on_phone': bool(pr.get('on_phone')), 'lead': False})
+    if speakers:
+        import voice_catalog as vcat
+        in_show = {e.get('voice_id') or f"kokoro:{e.get('kokoro_voice')}"
+                   for e in chars.values() if isinstance(e, dict)}
+        picks = vcat.cast_show(project_id, speakers, use_llm=use_llm, max_designs=2,
+                               exclude=in_show)
+        cat = vcat.load_catalog()
+        for sp in speakers:
+            vid = picks[sp['key']]
+            entry = {'kokoro_voice': cat['voices'][vid]['kokoro_voice'], 'voice_id': vid,
+                     'display_name': sp['name'], 'tts_engine': 'kokoro',
+                     'voice_description': sp['voice_description'], 'guest': True}
+            if sp['on_phone']:
+                entry['fx'] = 'phone'
+            chars[sp['key']] = entry
+            result['added'][sp['key']] = vid
+    atomic_write_json(path, voices)
+    logger.info('New speakers for %s: %s', project_id, result)
+    return result
+
+
 # ---------------------------------------------------- create / load ----
 
 def format_from_identity(config: ProjectConfig,
@@ -460,7 +572,7 @@ def format_brief(project: ProjectConfig, fmt: FormatProfile,
     return ' '.join(parts)
 
 
-__all__ = ['FICTION_MODES', 'propose_project', 'design_identity',
+__all__ = ['FICTION_MODES', 'cast_new_speakers', 'propose_project', 'design_identity',
            'assign_voices', 'create_project', 'load_project', 'load_format',
            'load_identity', 'list_projects', 'voices_path', 'capability',
            'is_fiction', 'cast_as_characters', 'format_brief', 'keyword_mode',

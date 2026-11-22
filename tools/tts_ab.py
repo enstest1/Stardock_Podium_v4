@@ -5,6 +5,8 @@
 2. One A/B reel of the benchmark lines: spoken label, Kokoro, label, XTTS.
 
 Usage: python tools/tts_ab.py [episode_id] [--until "Scene 3"]
+       python tools/tts_ab.py --clone della_reyes=voices/samples/OG/elara.wav
+         (only that character switches to XTTS, cloned from your sample; no reel)
 Writes experiments/tts/<date>/listen/.
 """
 
@@ -28,7 +30,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("episode_id", nargs="?", default="ep_cb2f5351")
     ap.add_argument("--until", default="Scene 3")
+    ap.add_argument("--project", default="static_at_mesquite_flats")
+    ap.add_argument("--clone", action="append", default=[],
+                    help="character_key=sample.wav (repeatable)")
     args = ap.parse_args()
+    clones = dict(c.split("=", 1) for c in args.clone)
     import soundfile as sf
     import audio_dialin
     import audio_mix
@@ -39,7 +45,8 @@ def main():
     bench = ROOT / "experiments" / "tts" / date
     out = bench / "listen"
     out.mkdir(parents=True, exist_ok=True)
-    kok, xtts = get_kokoro_engine(), get_xtts_engine()
+    xtts = get_xtts_engine()          # the big model first (low-RAM machines)
+    kok = get_kokoro_engine()
     from tts_benchmark import REF_TEXT
 
     script, line_audio, resolve, intro, outro = audio_dialin._episode_inputs(args.episode_id)
@@ -53,11 +60,24 @@ def main():
     refs = {}
     meta_dir = ROOT / "episodes" / args.episode_id / "audio" / "lines"
     text_of = {l.get("line_id"): l["content"] for s in script["scenes"] for l in s["lines"]}
+    if clones:
+        from dialogue_engine import resolve_character_voice_config
+        from story_os import projects
+        vcfg = json.loads(projects.voices_path(args.project).read_text(encoding="utf-8"))
+        key_of = {e.get("display_name"): k for k, e in vcfg["characters"].items()}
+        who = {}
+        for s in script["scenes"]:
+            for l in s["lines"]:
+                ent = resolve_character_voice_config(l.get("character") or "", vcfg) or {}
+                who[l.get("line_id")] = key_of.get(ent.get("display_name"))
+        wanted = {lid for lid in wanted if who.get(lid) in clones}
     line_x = dict(line_audio)
     try:
         for lid in sorted(wanted):
             meta = json.loads((meta_dir / f"{lid}.json").read_text(encoding="utf-8"))
             v = meta["voice"]
+            if clones:
+                refs.setdefault(v, str((ROOT / clones[who[lid]]).resolve()))
             if v not in refs:
                 refs[v] = str(tmp / f"ref_{len(refs)}.wav")
                 kok.synth(text=REF_TEXT, speaker_wav=v, language="en", output_path=refs[v])
@@ -69,13 +89,21 @@ def main():
         # the show intro narration is shared by both versions (it is not a script line)
         tl_x = build_timeline(script, line_x, resolve, intro=intro, outro=outro)
         end_x = next(c["start"] for c in tl_x["chapters"] if c["title"] == args.until)
-        for name, tl, e in (("episode_opening_KOKORO", tl_k, end), ("episode_opening_XTTS", tl_x, end_x)):
+        tag = "XTTS" if not clones else "XTTS_" + "_".join(
+            f"{k.split('_')[0]}-{Path(v).stem}" for k, v in clones.items())
+        pairs = [("episode_opening_KOKORO", tl_k, end), (f"episode_opening_{tag}", tl_x, end_x)]
+        if clones and (out / "episode_opening_KOKORO.mp3").exists():
+            pairs = pairs[1:]
+        for name, tl, e in pairs:
             audio_dialin._render_excerpt(audio_dialin.crop(tl, 0.0, e), out / f"{name}.mp3",
                                          "balanced", -16.0, name)
             print("wrote", name, round(e, 1), "s", flush=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
+    if clones:
+        print("done", out)
+        return
     # A/B reel from the benchmark clips
     res = json.loads((bench / "results.json").read_text(encoding="utf-8"))
     sr = 24000

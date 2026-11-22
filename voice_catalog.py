@@ -280,13 +280,15 @@ def _fallback_pick(cat, wanted_gender, wanted_accent, taken, avoid_ids):
 
 
 def cast_show(project_id: str, speakers: List[Dict[str, str]], *,
-              use_llm: bool = True, max_designs: int = 3) -> Dict[str, str]:
+              use_llm: bool = True, max_designs: int = 3,
+              exclude: Optional[set] = None) -> Dict[str, str]:
     """Pick or design a catalog voice for every speaker.
 
     ``speakers``: ``[{key, name, gender, accent, voice_description, lead}]``
     (``key`` is the voice_config key). Returns ``{key: voice_id}`` and saves
     the catalog (designs + usage). Voices already used by another project's
     speakers are avoided where possible, so shows sound distinct.
+    ``exclude``: voice_ids this show already uses (never picked again).
     """
     cat = load_catalog()
     if not catalog_path().exists():
@@ -297,12 +299,13 @@ def cast_show(project_id: str, speakers: List[Dict[str, str]], *,
     plan: Dict[str, Any] = {}
     if use_llm:
         try:
-            plan = _llm_casting(cat, speakers, in_use_elsewhere, max_designs)
+            plan = _llm_casting(cat, speakers, in_use_elsewhere, max_designs,
+                                exclude=exclude or set())
         except Exception as e:
             logger.warning('LLM casting failed (%s); using rule-based casting.', e)
             plan = {}
     result: Dict[str, str] = {}
-    taken: set = set()
+    taken: set = set(exclude or ())
     designs = 0
     for sp in speakers:
         choice = plan.get(sp['key']) or {}
@@ -336,10 +339,13 @@ def cast_show(project_id: str, speakers: List[Dict[str, str]], *,
     return result
 
 
-def _llm_casting(cat, speakers, in_use_elsewhere, max_designs) -> Dict[str, Any]:
+def _llm_casting(cat, speakers, in_use_elsewhere, max_designs,
+                 exclude=frozenset()) -> Dict[str, Any]:
     from story_os import llm
     rows = []
     for v in castable(cat):
+        if v['voice_id'] in exclude:
+            continue
         tag = ' (used by another show)' if v['voice_id'] in in_use_elsewhere else ''
         rows.append(f"{v['voice_id']}: {v['gender']}, {v['accent']}, "
                     f"{', '.join(v.get('traits', []))}{tag}")
