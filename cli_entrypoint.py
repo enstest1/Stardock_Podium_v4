@@ -1391,6 +1391,28 @@ def cmd_roadmap_show(args):
 
 
 @register_command(
+    name="promise-audit",
+    help_text="Season promises still open; carry them to next season or drop them",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--carry', **STR_ARG, 'default': '', 'help': 'Comma list of promise ids to carry into next season'},
+        {'name': '--drop', **STR_ARG, 'default': '', 'help': 'Comma list of promise ids to abandon'},
+    ]
+)
+def cmd_promise_audit(args):
+    from story_os.roadmap import resolve_promise, season_promise_audit
+    for action in ('carry', 'drop'):
+        for pid in filter(None, (getattr(args, action) or '').split(',')):
+            resolve_promise(args.project_id, pid.strip(), action)
+            print(f'{action}: {pid.strip()}')
+    open_s = season_promise_audit(args.project_id)
+    print(f'{len(open_s)} season promise(s) open')
+    for p in open_s:
+        print(f"  [{p['promise_id']}] ({p['kind']}, planted {p.get('planted_in')}) {p['statement']}")
+    return True
+
+
+@register_command(
     name="lint-episode",
     help_text='Audio-first script lint and originality metrics for a project episode',
     arguments=[{'name': 'episode_id', **STR_ARG, 'help': 'Episode id'}]

@@ -403,6 +403,45 @@ def propose_series_plan(project_id: str) -> List[Dict[str, Any]]:
     return kept
 
 
+# -------------------------------------------------- season-end audit ----
+
+def _project_store(project_id: str):
+    from story_os import projects
+    from story_os.canon_store import CanonStore
+    return CanonStore(projects.project_dir(project_id))
+
+
+def season_promise_audit(project_id: str) -> List[Dict[str, Any]]:
+    """Season-horizon promises still open (they must close or carry forward)."""
+    return _project_store(project_id).open_promises(horizons=('season',))
+
+
+def resolve_promise(project_id: str, promise_id: str, action: Literal['carry', 'drop']) -> Dict[str, Any]:
+    """carry: becomes a series promise (next season inherits it). drop: abandoned."""
+    store = _project_store(project_id)
+    cur = next((p for p in store.query('promises') if p['promise_id'] == promise_id), None)
+    if cur is None:
+        raise KeyError(f'No canon promise {promise_id}')
+    upd = dict(cur, **({'horizon': 'series'} if action == 'carry' else {'state': 'abandoned'}))
+    store.append('promises', [upd])
+    return upd
+
+
+def _season_end_block(project_id: str, season: int, n: int) -> str:
+    rm = load_roadmap(project_id, season)
+    total = len(rm.milestones) if rm else 0
+    if not total or total - n > 1:
+        return ''
+    open_s = season_promise_audit(project_id)
+    if not open_s:
+        return ''
+    head = ('SEASON FINALE' if n >= total else f'SEASON ENDS NEXT EPISODE (E{total})')
+    return (f'{head}: these season promises are still open. Pay each one off, or '
+            'leave it deliberately unresolved as a hook for next season; do not '
+            'let any vanish:\n' + '\n'.join(
+                f"- [{p['promise_id']}] ({p['kind']}) {p['statement']}" for p in open_s[:10]))
+
+
 # ------------------------------------------------------------- assembler ----
 
 def _clip(text: str, budget_tokens: int) -> str:
@@ -444,6 +483,9 @@ def assemble_context(episode: Dict[str, Any], purpose: Literal['plan', 'write'])
             brief = store.continuity_brief()
             if brief:
                 parts.append(_clip(brief, 900))
+            end = _season_end_block(pid, season, n)
+            if end:
+                parts.append(_clip(end, 350))
     if purpose == 'plan' and cap('season_plan') == 'arc':
         sols = [m for m in load_mysteries(pid, season)
                 if any(c.by_episode == n for c in m.required_clues) or m.payoff_episode == n]

@@ -56,3 +56,20 @@ def test_omniscience_ignores_common_words_and_flags_specific_leak(tmp_path):
     ]}]}
     flags = omniscience_check(script, s, 'e2')
     assert [f['line_id'] for f in flags] == ['b']
+
+
+def test_season_promise_carry_and_drop(tmp_path):
+    from unittest.mock import patch
+    from story_os import roadmap
+    s = CanonStore(tmp_path)
+    s.append('promises', [{**_base('ep001', 1), 'promise_id': f'PR-{i}', 'kind': 'mystery',
+                           'statement': f's{i}', 'horizon': 'season', 'planted_in': 'ep001'}
+                          for i in (1, 2, 3)])
+    s.set_status('ep001', 'canon')
+    with patch.object(roadmap, '_project_store', lambda pid: CanonStore(tmp_path)):
+        assert len(roadmap.season_promise_audit('x')) == 3
+        roadmap.resolve_promise('x', 'PR-1', 'carry')
+        roadmap.resolve_promise('x', 'PR-2', 'drop')
+        assert [p['promise_id'] for p in roadmap.season_promise_audit('x')] == ['PR-3']
+    series = CanonStore(tmp_path).open_promises(horizons=('series',))
+    assert [p['promise_id'] for p in series] == ['PR-1']
