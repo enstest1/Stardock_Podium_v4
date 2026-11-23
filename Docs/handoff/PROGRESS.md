@@ -20,7 +20,7 @@ Environment: Windows 10, Python 3.11.5, pydantic 2.10.6, openai 1.79.0, ffmpeg (
 | AUDIO-001..005 | tested | 1ad3691 | `test_audio_engine.py` 18 passed; real render −16.3 LUFS / −1.7 dBTP | Alignment is proportional only (aligner model licence needs user approval, per master prompt) |
 | AUDIO-008 | implemented | 3da10cc | covered indirectly | per-show `sound/identities.json` |
 | CANON-001..005 | tested | c0bd123 | `test_canon.py` 8 passed; real extraction 17 events / 55 beliefs / 12 promises, 1 rejected | Schemas ours (doc 05 and `reference/canon_models.py` not supplied). Omniscience check is a deterministic heuristic, not the LLM check |
-| STORYOS-002/003, PLAN-001..003 | tested | 5efa9c7 | `test_roadmap.py` 7 passed incl. 60-trial frozen/locked property test | EXP-REPLAN not run |
+| STORYOS-002/003, PLAN-001..003 | tested | 5efa9c7, acb216d | `test_roadmap.py` 7 passed incl. 60-trial frozen/locked property test; `test_approval.py` 4 passed | Correction 2026-11-23: PLAN-002 CLI was incomplete until acb216d (`plan-episode`, `unapprove-episode`, `replan-season`, `restore-roadmap`, per-project `auto_approve`). EXP-REPLAN blocked: `fixtures/replan_experiment.json`, `reference/replan_check.py` and doc 06 are not in the handoff folder |
 | NARRATIVE-002/003, CHAR-001 | tested | 6b236bd | `test_narrative.py` 5 passed | Ten fiction frameworks are ours (doc 03 not supplied) |
 | QUALITY-001..004, WRITERS-001 | tested | 49a6c59 | `test_quality.py` 7 passed | `USE_WRITERS_ROOM` default false; EXP-ABLATE / EXP-ORIG **not run**; originality thresholds uncalibrated |
 | AUTO-001 | tested | 3da10cc | `test_jobs.py` 3 passed (T13 scene resume) | |
@@ -71,3 +71,9 @@ Added per-show sound settings (`sound/mix.json`: mix preset balanced/intimate/ci
 - EXP-TTS: `Docs/decisions/TTS-BENCHMARK-2026-11-21.md`. Kokoro stays default; T-voice thresholds tau_same 0.980 / tau_min 0.958 / tau_diff 0.923. XTTS v2 installed (user accepted CPML for personal use).
 - EXP-LONG (offline, stub writer): `experiments/longrun/2026-11-21/report.md`. 300 episodes, ep-1 recall 100 %. Fixed: memoised ledger reads, omniscience check (speed and false positives), brief keeps oldest long-horizon promises.
 
+### 2026-11-22/23 — season episodes + fixes
+- Episode 2 "The Night Girl" `ep_d1c76fff` produced and approved (user listened). Ep 1 approved. Plan for ep 3 "Demolition Weather" saved as `ep_9a15e04a` (cards only; `produce-episode static_at_mesquite_flats --resume ep_9a15e04a` writes it).
+- Fixed: next project episode was numbered 1 again (`list_episodes` dropped `project_id`; a duplicate ep 1 was made, set aside in `backups/discarded_episodes/`, its canon retracted). Originality cross-episode check now actually sees earlier scripts.
+- Fixed: "line dead" / "left through the door" were stored as irreversible and tripped `canon_contradiction`; rule tightened, 3 records corrected (supersede ops, originals kept).
+- Added: duplicate-promise merge (overlap shortlist + judge; at extraction and `dedupe-promises`; 4 merged in Mesquite Flats). Per-role LLM fallback (judge_b -> openai/gpt-4.1 via OpenRouter; OpenAI account has no credits). UTF-8 logging (Windows console tracebacks gone).
+- Not done: `pip install pypdf python-docx` (install was not permitted from the session; loaders already exist). Suite: 137 passed.
