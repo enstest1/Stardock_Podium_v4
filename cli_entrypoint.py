@@ -25,12 +25,17 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Setup logging
+# Setup logging (UTF-8 file; a cp1252 console replaces what it cannot show)
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(errors='replace')
+    except (AttributeError, ValueError):
+        pass
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler("stardock_podium.log"),
+        logging.FileHandler("stardock_podium.log", encoding="utf-8"),
         logging.StreamHandler(sys.stdout)
     ]
 )

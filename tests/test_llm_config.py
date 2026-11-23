@@ -106,3 +106,23 @@ def test_empty_length_answer_retries_with_bigger_budget(tmp_path):
     calls = client.chat.completions.create.call_args_list
     assert calls[0].kwargs['max_tokens'] == 150
     assert calls[1].kwargs['max_tokens'] == 600
+
+
+def test_role_fallback_tried_before_global(tmp_path):
+    class Billing(Exception):
+        status_code = 429
+        code = 'insufficient_quota'
+    cfg = tmp_path / 'c.json'
+    cfg.write_text(json.dumps({
+        'roles': {'judge_b': {'provider': 'openai', 'model': 'gpt-4.1',
+                              'fallback': {'provider': 'openrouter', 'model': 'openai/gpt-4.1'}}},
+        'fallback': {'provider': 'openai', 'model': 'gpt-4.1'}}))
+    oa, orr = MagicMock(), MagicMock()
+    oa.chat.completions.create.side_effect = Billing('You have no credits remaining')
+    orr.chat.completions.create.return_value.choices = [
+        MagicMock(message=MagicMock(content='B'), finish_reason='stop')]
+    with patch.dict(os.environ, {'OPENROUTER_API_KEY': 'k', 'OPENAI_API_KEY': 'k'}, clear=True), \
+            patch.object(llm, 'config_path', return_value=cfg):
+        out = llm.complete('judge_b', 's', 'u', clients={'openai': oa, 'openrouter': orr})
+    assert out == 'B'
+    assert orr.chat.completions.create.call_args.kwargs['model'] == 'openai/gpt-4.1'

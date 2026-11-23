@@ -26,7 +26,7 @@ import logging
 import os
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -89,9 +89,10 @@ def resolve(role: str, path: Optional[Path] = None) -> Dict[str, Any]:
     if role not in cfg['roles']:
         raise KeyError(f'Unknown LLM role {role!r}; known: {sorted(cfg["roles"])}')
     spec = dict(cfg['roles'][role])
-    if not _has_key(spec.get('provider', '')) and _has_key(
-            cfg['fallback'].get('provider', '')):
-        spec = dict(cfg['fallback'])
+    if not _has_key(spec.get('provider', '')):
+        for fb in _fallbacks(role, path):
+            if _has_key(fb.get('provider', '')):
+                return fb
     return spec
 
 
@@ -145,17 +146,32 @@ def complete(role: str, system: str, user: str, *, json: bool = False,
                      max_tokens=max_tokens, temperature=temperature,
                      clients=clients, retries=retries)
     except RuntimeError as primary_err:
-        fb = dict(load_config()['fallback'])
-        same = (fb.get('provider'), fb.get('model')) == (
-            spec.get('provider'), spec.get('model'))
-        if same or not _has_key(fb.get('provider', '')):
+        err = primary_err
+        tried = {(spec.get('provider'), spec.get('model'))}
+        for fb in _fallbacks(role):
+            key = (fb.get('provider'), fb.get('model'))
+            if key in tried or not _has_key(fb.get('provider', '')):
+                continue
+            tried.add(key)
+            logger.warning('LLM %s: %s/%s failed (%s); failing over to %s/%s',
+                           role, spec.get('provider'), spec.get('model'),
+                           err, fb.get('provider'), fb.get('model'))
+            try:
+                return _call(role, fb, system, user, json=json,
+                             max_tokens=max_tokens, temperature=temperature,
+                             clients=clients, retries=retries)
+            except RuntimeError as e:
+                err, spec = e, fb
+        if err is primary_err:
             raise
-        logger.warning('LLM %s: %s/%s failed (%s); failing over to %s/%s',
-                       role, spec.get('provider'), spec.get('model'),
-                       primary_err, fb.get('provider'), fb.get('model'))
-        return _call(role, fb, system, user, json=json,
-                     max_tokens=max_tokens, temperature=temperature,
-                     clients=clients, retries=retries)
+        raise err
+
+
+def _fallbacks(role: str, path: Optional[Path] = None) -> List[Dict[str, Any]]:
+    """The role's own ``fallback`` (if set), then the global one."""
+    cfg = load_config(path)
+    own = (cfg['roles'].get(role) or {}).get('fallback')
+    return [dict(f) for f in (own, cfg.get('fallback')) if f]
 
 
 class EmptyCompletion(RuntimeError):

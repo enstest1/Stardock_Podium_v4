@@ -1,5 +1,5 @@
 {
-  "_notes": "Role -> model routing (BASE-002). Delete this file to return to the legacy defaults (openrouter anthropic/claude-opus-4.5, fallback openai gpt-4o). Fallback is used automatically when the primary provider fails (e.g. OpenRouter out of credits). reasoning_headroom: extra max_tokens for models whose mandatory reasoning counts against the limit (billed only if used).",
+  "_notes": "Role -> model routing (BASE-002). Delete this file to return to the legacy defaults (openrouter anthropic/claude-opus-4.5, fallback openai gpt-4o). Fallback is used automatically when the primary provider fails (e.g. OpenRouter out of credits). reasoning_headroom: extra max_tokens for models whose mandatory reasoning counts against the limit (billed only if used). A role may set its own 'fallback' (tried before the global one); judge_b falls back to the same model family via OpenRouter so the two judges stay different.",
   "roles": {
     "planner": {
       "provider": "openrouter",
@@ -28,7 +28,11 @@
     },
     "judge_b": {
       "provider": "openai",
-      "model": "gpt-4.1"
+      "model": "gpt-4.1",
+      "fallback": {
+        "provider": "openrouter",
+        "model": "openai/gpt-4.1"
+      }
     }
   },
   "fallback": {
