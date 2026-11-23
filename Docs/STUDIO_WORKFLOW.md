@@ -188,3 +188,17 @@ Models are set per role in `data/llm_config.json`: planner/writer use Opus 5.5, 
 - Word-accurate forced alignment (aligner licence choice).
 - PDF/DOCX references (`pip install pypdf python-docx`).
 - Trend research bot (later idea).
+
+## Approval and planning (added 2026-11-23)
+
+```
+python main.py plan-episode <project>                  # premise + scene cards only, nothing written
+python main.py produce-episode <project> --resume <id> # write + render the planned episode
+python main.py approve-episode <id>                    # lock its story facts; season plan adapts
+python main.py unapprove-episode <id>                  # back to draft (to edit its script)
+python main.py replan-season <project>                 # re-fit unlocked milestones to canon
+python main.py restore-roadmap <project> <version>     # undo a plan change
+python main.py project-settings <project> --auto-approve on   # approve automatically when all checks pass
+python main.py dedupe-promises <project> [--apply]     # merge story questions recorded twice
+python main.py promise-audit <project>                 # open season questions; --carry / --drop
+```
