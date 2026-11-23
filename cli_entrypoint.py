@@ -1418,6 +1418,27 @@ def cmd_promise_audit(args):
 
 
 @register_command(
+    name="dedupe-promises",
+    help_text="Find open story questions recorded twice; --apply merges them into the earliest",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--apply', 'action': 'store_true', 'help': 'Merge (default: dry run)'},
+    ]
+)
+def cmd_dedupe_promises(args):
+    from story_os.canon_store import CanonStore
+    from story_os import projects
+    from story_os.promise_dedup import dedupe_store
+    store = CanonStore(projects.project_dir(args.project_id))
+    pairs = dedupe_store(store, apply=args.apply)
+    for dup, keep in pairs:
+        print(f"{'merged' if args.apply else 'would merge'} [{dup['promise_id']}] "
+              f"{dup['statement']}\n    -> [{keep['promise_id']}] {keep['statement']}")
+    print(f"{len(pairs)} duplicate(s){'' if args.apply else ' (dry run; add --apply)'}")
+    return True
+
+
+@register_command(
     name="lint-episode",
     help_text='Audio-first script lint and originality metrics for a project episode',
     arguments=[{'name': 'episode_id', **STR_ARG, 'help': 'Episode id'}]

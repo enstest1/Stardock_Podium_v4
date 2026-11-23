@@ -261,6 +261,16 @@ def extract_episode(episode: Dict[str, Any], script: Dict[str, Any],
                          planted_in=eid, evidence=ev(i),
                          verification=Verification(quote_ok=True), **base)
                  for i in acc['promises'] if i.get('statement')]
+        from story_os.promise_dedup import find_duplicate
+        fresh = []
+        for pr in proms:
+            dup = find_duplicate(pr.statement, open_prom + [p.model_dump() for p in fresh])
+            if dup is None:
+                fresh.append(pr)
+            else:
+                report.setdefault('duplicates', []).append(
+                    {'statement': pr.statement, 'same_as': dup['promise_id']})
+        proms = fresh
         paid = []
         known_open = {p['promise_id']: p for p in open_prom}
         for i in acc['pays_off']:
@@ -278,6 +288,9 @@ def extract_episode(episode: Dict[str, Any], script: Dict[str, Any],
             if recs:
                 store.append(kind, recs)
             report['accepted'][kind] = report['accepted'].get(kind, 0) + len(recs)
+        if proms or paid:     # later scenes see this scene's questions (no in-episode repeats)
+            open_prom = store.open_promises(horizons=('episode', 'season', 'series'),
+                                            include_draft_episode=eid)
         report['rejected'] += len(rej)
         report['scenes'].append({'scene': scene.get('scene_number'), 'accepted': {
             k: len(v) for k, v in acc.items()}, 'rejected': [

@@ -113,6 +113,11 @@ class CanonStore:
         self._op({'op': 'supersede', 'kind': kind, 'id': record_id,
                   'by': new_id, 'reason': reason})
 
+    def merge(self, kind: str, dup_id: str, into_id: str, reason: str) -> None:
+        """``dup_id`` is the same thing as ``into_id``: hide it (logged, reversible by op)."""
+        self._op({'op': 'supersede', 'kind': kind, 'id': dup_id, 'by': into_id,
+                  'reason': reason})
+
     # ------------------------------------------------------------ reads --
     def _read(self, path: Path) -> List[Dict[str, Any]]:
         if not path.exists():
