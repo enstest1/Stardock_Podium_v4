@@ -58,8 +58,13 @@ def produce_episode(project_id: str, *, theme: Optional[str] = None,
                     audio: bool = True,
                     episode_id: Optional[str] = None,
                     season_episodes: int = 6,
-                    force: Optional[str] = None) -> Dict[str, Any]:
-    """Produce (or resume) one episode of ``project_id``."""
+                    force: Optional[str] = None,
+                    stop_after: Optional[str] = None) -> Dict[str, Any]:
+    """Produce (or resume) one episode of ``project_id``.
+
+    ``stop_after='outline'`` is ``plan-episode``: premise, cast and scene
+    cards only; ``--resume <id>`` later continues from the saved cards.
+    """
     from story_structure import get_story_structure
     from story_os.asyncio_compat import run_coro
     from story_os.flags import feature_enabled
@@ -129,6 +134,15 @@ def produce_episode(project_id: str, *, theme: Optional[str] = None,
         ep = ss.get_episode(eid)
         report['stages']['outline']['scenes'] = len(ep.get('scenes') or [])
         report['stages']['outline']['framework'] = (ep.get('metadata') or {}).get('framework')
+        if stop_after == 'outline':
+            report['stopped_after'] = 'outline'
+            report['title'] = ep.get('title')
+            report['cards'] = [{'scene': sc.get('scene_number'),
+                                **{k: (sc.get('card') or {}).get(k) for k in
+                                   ('setting', 'focus', 'goal', 'turn', 'outcome')},
+                                'plot': None if sc.get('card') else sc.get('plot')}
+                               for sc in ep.get('scenes') or []]
+            return _finish(report, t0, ep_dir)
 
         def write():
             ss.defer_canon = True
@@ -233,6 +247,18 @@ def produce_episode(project_id: str, *, theme: Optional[str] = None,
             report['stages']['audio'].update(res or {})
     finally:
         job.release()
+    if project.auto_approve and project.capability('continuity') in ('canon_full', 'canon_light'):
+        from story_os.approval import approve, objective_checks
+        ok, why = objective_checks(report)
+        if ok:
+            report['auto_approved'] = approve(eid)
+        else:
+            report['auto_approve_skipped'] = why
+            logger.info('Not auto-approved: %s', '; '.join(why))
+    return _finish(report, t0, ep_dir)
+
+
+def _finish(report: Dict[str, Any], t0: float, ep_dir: Path) -> Dict[str, Any]:
     report['total_seconds'] = round(time.time() - t0, 1)
     report['llm_usage'] = llm.usage_totals
     with open(ep_dir / 'production_report.json', 'w', encoding='utf-8') as f:

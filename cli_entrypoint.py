@@ -1299,30 +1299,130 @@ def cmd_sound_settings(args):
                {'name': '--no-replan', **BOOL_ARG, 'help': 'Do not revise the season plan'}]
 )
 def cmd_approve_episode(args):
-    from story_structure import get_episode
-    from story_os.canon_store import CanonStore
-    from story_os.canon_extract import approve_episode
-    ep = get_episode(args.episode_id)
-    store = CanonStore.for_episode(ep or {})
-    if store is None:
-        logger.error('No canon ledger for %s', args.episode_id)
+    from story_os.approval import approve
+    try:
+        res = approve(args.episode_id, replan=not getattr(args, 'no_replan', False))
+    except RuntimeError as e:
+        logger.error('%s', e)
         return False
-    approve_episode(store, args.episode_id)
-    if not getattr(args, 'no_replan', False):
-        from story_os.roadmap import mark_episode, replan_season
-        season = int(ep.get('season_number') or 1)
-        mark_episode(ep['project_id'], season, int(ep.get('episode_number') or 1), 'approved')
-        res = replan_season(ep['project_id'], season, int(ep.get('episode_number') or 1))
-        print(f"Replan: {res.get('status')}")
-        for c in res.get('changes', []):
+    rp = res.get('replan')
+    if rp:
+        print(f"Replan: {rp.get('status')}")
+        for c in rp.get('changes', []):
             print(f"  E{c['episode_number']} {c['field']}: {c['reason']} "
                   f"({c.get('triggered_by_event_id')})")
-    if ep.get('status') != 'approved':
-        ep['status'] = 'approved'
-        from story_structure import get_story_structure
-        get_story_structure()._save_episode(ep)
+    if res.get('roadmap_version_before'):
+        print(f"(plan before this approval: v{res['roadmap_version_before']}; "
+              f"undo the plan change with restore-roadmap)")
     print(f"Approved {args.episode_id}; canon now has "
-          f"{len(store.query('events'))} events, {len(store.query('promises'))} promises.")
+          f"{res['events']} events, {res['promises']} promises.")
+    return True
+
+
+@register_command(
+    name="unapprove-episode",
+    help_text="Put an approved episode's canon back to draft (to edit its script)",
+    arguments=[{'name': 'episode_id', **STR_ARG, 'help': 'Episode id'}]
+)
+def cmd_unapprove_episode(args):
+    from story_os.approval import unapprove
+    try:
+        res = unapprove(args.episode_id)
+    except RuntimeError as e:
+        logger.error('%s', e)
+        return False
+    print(f"{args.episode_id} is draft again; canon now has {res['events']} events. "
+          "Season-plan changes from its approval stay; see roadmap-show / restore-roadmap.")
+    return True
+
+
+@register_command(
+    name="replan-season",
+    help_text="Revise unwritten, unlocked season milestones to fit approved canon",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--season', **INT_ARG, 'default': 1, 'help': 'Season number'},
+    ]
+)
+def cmd_replan_season(args):
+    from story_os.roadmap import load_roadmap, replan_season
+    rm = load_roadmap(args.project_id, args.season)
+    if rm is None:
+        logger.error('No season %s roadmap for %s', args.season, args.project_id)
+        return False
+    done = [m.episode_number for m in rm.milestones if m.status == 'approved']
+    res = replan_season(args.project_id, args.season, max(done, default=0))
+    print(f"Replan: {res.get('status')} {res.get('reason') or ''}".rstrip())
+    for c in res.get('changes', []):
+        print(f"  E{c['episode_number']} {c['field']}: {c['reason']}")
+    for i in res.get('issues', []) or []:
+        print(f"  issue: {i}")
+    return True
+
+
+@register_command(
+    name="restore-roadmap",
+    help_text="Bring back an earlier version of a season plan",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': 'version', **INT_ARG, 'help': 'Plan version (roadmap-show lists the current one)'},
+        {'name': '--season', **INT_ARG, 'default': 1, 'help': 'Season number'},
+    ]
+)
+def cmd_restore_roadmap(args):
+    from story_os.roadmap import restore_roadmap
+    rm = restore_roadmap(args.project_id, args.season, args.version)
+    print(f"Restored v{args.version}; plan is now v{rm.version}.")
+    return True
+
+
+@register_command(
+    name="plan-episode",
+    help_text="Plan the next episode (premise, cast, scene cards) without writing it",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--theme', **STR_ARG, 'required': False, 'help': "This episode's premise"},
+        {'name': '--minutes', **INT_ARG, 'required': False, 'help': 'Override episode length'},
+    ]
+)
+def cmd_plan_episode(args):
+    from story_os.produce import produce_episode
+    r = produce_episode(args.project_id, theme=args.theme, minutes=args.minutes,
+                        stop_after='outline')
+    print(f"\n{r['episode_id']}: {r.get('title')}")
+    prem = (r['stages'].get('premises') or {}).get('chosen') or {}
+    if prem.get('logline'):
+        print(f"Premise: {prem['logline']}")
+    for c in r.get('cards', []):
+        if c.get('goal'):
+            print(f"  Scene {c['scene']} [{c.get('focus')}] {c['goal']}\n"
+                  f"      turn: {c.get('turn')} (outcome: {c.get('outcome')})")
+        else:
+            print(f"  Scene {c['scene']}: {c.get('plot')}")
+    print(f"\nWrite it: python main.py produce-episode {args.project_id} --resume {r['episode_id']}"
+          f"\nRedo the plan: python main.py produce-episode {args.project_id} --resume "
+          f"{r['episode_id']} --force outline")
+    return True
+
+
+@register_command(
+    name="project-settings",
+    help_text="Show or change project settings (auto-approve)",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--auto-approve', **STR_ARG, 'required': False, 'choices': ['on', 'off'],
+         'help': 'Approve canon automatically when every objective check passes'},
+    ]
+)
+def cmd_project_settings(args):
+    from story_os import projects
+    cfg = projects.load_project(args.project_id)
+    if args.auto_approve:
+        cfg.auto_approve = args.auto_approve == 'on'
+        projects.atomic_write_json(projects.project_dir(args.project_id) / 'project.json',
+                                   cfg.model_dump())
+    print(f"{cfg.title}: auto_approve={'on' if cfg.auto_approve else 'off'}, "
+          f"mode={cfg.mode}, minutes={cfg.episode_minutes}")
     return True
 
 

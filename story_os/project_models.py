@@ -82,6 +82,7 @@ class ProjectConfig(BaseModel):
     original: bool = True
     publishable: bool = True
     shared_reference_projects: List[str] = Field(default_factory=list)
+    auto_approve: bool = False                # approve canon when every objective check passes
     schema_version: int = 1
 
     def capability(self, key: str):
