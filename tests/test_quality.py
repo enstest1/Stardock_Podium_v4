@@ -112,3 +112,24 @@ def test_originality_identical_vs_unrelated():
     assert 'similar_to_previous_episode' in same['flags'] and same['slop_hits']
     diff = originality.metrics(a, ['Mara Quill'], [b])
     assert diff['cross_episode_jaccard'] == 0.0
+
+
+def _real(eid):
+    import json
+    from pathlib import Path
+    p = Path('episodes') / eid / 'structure.json'
+    if not p.exists():
+        import pytest
+        pytest.skip(f'{eid} not on this machine')
+    return json.loads(p.read_text(encoding='utf-8'))['script']
+
+
+def test_t09a_renamed_copy_trips_all_four_and_real_season_trips_none():
+    import random, sys
+    sys.path.insert(0, 'tools')
+    from exp_orig import renamed
+    e1, e2 = _real('ep_cb2f5351'), _real('ep_d1c76fff')
+    copy = originality.metrics(renamed(e1, random.Random(1)), [], [e1])
+    assert {'same_opening', 'shared_4grams', 'same_structure',
+            'same_emotional_contour'} <= set(copy['flags'])
+    assert originality.metrics(e2, [], [e1])['flags'] == []

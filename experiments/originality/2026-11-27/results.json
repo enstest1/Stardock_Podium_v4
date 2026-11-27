@@ -1,0 +1,248 @@
+{
+  "episodes": {
+    "ep_836935ae": {
+      "show": "static_at_mesquite_flats",
+      "title": "1340 After Midnight",
+      "beat": 1
+    },
+    "ep_10a858f7": {
+      "show": "the_proofing_hour",
+      "title": "The Brass Slot at Midnight",
+      "beat": null
+    },
+    "ep_cb2f5351": {
+      "show": "static_at_mesquite_flats",
+      "title": "1340 After Midnight",
+      "beat": 1
+    },
+    "ep_d1c76fff": {
+      "show": "static_at_mesquite_flats",
+      "title": "The Night Girl",
+      "beat": 2
+    }
+  },
+  "rows": [
+    {
+      "class": "pass:different_show",
+      "a": "ep_836935ae",
+      "b": "ep_10a858f7",
+      "opening": 0.0,
+      "jaccard_4gram": 0.0,
+      "jaccard_5gram": 0.0,
+      "structure": 0.0,
+      "contour": 0.06
+    },
+    {
+      "class": "retake:same_beat",
+      "a": "ep_836935ae",
+      "b": "ep_cb2f5351",
+      "opening": 0.0,
+      "jaccard_4gram": 0.01,
+      "jaccard_5gram": 0.004,
+      "structure": 0.2,
+      "contour": -0.216
+    },
+    {
+      "class": "pass:same_show",
+      "a": "ep_836935ae",
+      "b": "ep_d1c76fff",
+      "opening": 0.0,
+      "jaccard_4gram": 0.005,
+      "jaccard_5gram": 0.001,
+      "structure": 0.4,
+      "contour": 0.111
+    },
+    {
+      "class": "pass:different_show",
+      "a": "ep_10a858f7",
+      "b": "ep_cb2f5351",
+      "opening": 0.0,
+      "jaccard_4gram": 0.0,
+      "jaccard_5gram": 0.0,
+      "structure": 0.2,
+      "contour": 0.007
+    },
+    {
+      "class": "pass:different_show",
+      "a": "ep_10a858f7",
+      "b": "ep_d1c76fff",
+      "opening": 0.0,
+      "jaccard_4gram": 0.0,
+      "jaccard_5gram": 0.0,
+      "structure": 0.2,
+      "contour": -0.173
+    },
+    {
+      "class": "pass:same_show",
+      "a": "ep_cb2f5351",
+      "b": "ep_d1c76fff",
+      "opening": 0.0,
+      "jaccard_4gram": 0.004,
+      "jaccard_5gram": 0.0,
+      "structure": 0.6,
+      "contour": 0.212
+    },
+    {
+      "class": "flag:renamed_copy",
+      "a": "ep_836935ae",
+      "b": "ep_836935ae*",
+      "opening": 1.0,
+      "jaccard_4gram": 1.0,
+      "jaccard_5gram": 1.0,
+      "structure": 1.0,
+      "contour": 1.0
+    },
+    {
+      "class": "flag:renamed_shuffled",
+      "a": "ep_836935ae",
+      "b": "ep_836935ae*",
+      "opening": 0.0,
+      "jaccard_4gram": 0.979,
+      "jaccard_5gram": 0.971,
+      "structure": 0.8,
+      "contour": 0.262
+    },
+    {
+      "class": "flag:half_pasted",
+      "a": "ep_836935ae",
+      "b": "ep_836935ae+half",
+      "opening": 1.0,
+      "jaccard_4gram": 0.341,
+      "jaccard_5gram": 0.34,
+      "structure": 0.4,
+      "contour": 0.407
+    },
+    {
+      "class": "flag:renamed_copy",
+      "a": "ep_10a858f7",
+      "b": "ep_10a858f7*",
+      "opening": 0.926,
+      "jaccard_4gram": 0.904,
+      "jaccard_5gram": 0.882,
+      "structure": 1.0,
+      "contour": 1.0
+    },
+    {
+      "class": "flag:renamed_shuffled",
+      "a": "ep_10a858f7",
+      "b": "ep_10a858f7*",
+      "opening": 0.0,
+      "jaccard_4gram": 0.865,
+      "jaccard_5gram": 0.832,
+      "structure": 0.6,
+      "contour": -0.032
+    },
+    {
+      "class": "flag:half_pasted",
+      "a": "ep_10a858f7",
+      "b": "ep_10a858f7+half",
+      "opening": 0.926,
+      "jaccard_4gram": 0.161,
+      "jaccard_5gram": 0.158,
+      "structure": 0.4,
+      "contour": 0.174
+    },
+    {
+      "class": "flag:renamed_copy",
+      "a": "ep_cb2f5351",
+      "b": "ep_cb2f5351*",
+      "opening": 1.0,
+      "jaccard_4gram": 1.0,
+      "jaccard_5gram": 1.0,
+      "structure": 1.0,
+      "contour": 1.0
+    },
+    {
+      "class": "flag:renamed_shuffled",
+      "a": "ep_cb2f5351",
+      "b": "ep_cb2f5351*",
+      "opening": 1.0,
+      "jaccard_4gram": 0.97,
+      "jaccard_5gram": 0.96,
+      "structure": 1.0,
+      "contour": 0.208
+    },
+    {
+      "class": "flag:half_pasted",
+      "a": "ep_cb2f5351",
+      "b": "ep_cb2f5351+half",
+      "opening": 1.0,
+      "jaccard_4gram": 0.303,
+      "jaccard_5gram": 0.296,
+      "structure": 0.6,
+      "contour": 0.354
+    },
+    {
+      "class": "flag:renamed_copy",
+      "a": "ep_d1c76fff",
+      "b": "ep_d1c76fff*",
+      "opening": 1.0,
+      "jaccard_4gram": 0.987,
+      "jaccard_5gram": 0.984,
+      "structure": 1.0,
+      "contour": 1.0
+    },
+    {
+      "class": "flag:renamed_shuffled",
+      "a": "ep_d1c76fff",
+      "b": "ep_d1c76fff*",
+      "opening": 1.0,
+      "jaccard_4gram": 1.0,
+      "jaccard_5gram": 1.0,
+      "structure": 1.0,
+      "contour": 1.0
+    },
+    {
+      "class": "flag:half_pasted",
+      "a": "ep_d1c76fff",
+      "b": "ep_d1c76fff+half",
+      "opening": 1.0,
+      "jaccard_4gram": 0.335,
+      "jaccard_5gram": 0.329,
+      "structure": 0.6,
+      "contour": -0.089
+    }
+  ],
+  "calibration": {
+    "opening": {
+      "max_pass": 0.0,
+      "min_flag": 0.0,
+      "separates": false,
+      "threshold": null,
+      "flag_recall_at_threshold": null,
+      "flags_above_max_pass": "10/12"
+    },
+    "jaccard_4gram": {
+      "max_pass": 0.005,
+      "min_flag": 0.161,
+      "separates": true,
+      "threshold": 0.083,
+      "flag_recall_at_threshold": null,
+      "flags_above_max_pass": "12/12"
+    },
+    "jaccard_5gram": {
+      "max_pass": 0.001,
+      "min_flag": 0.158,
+      "separates": true,
+      "threshold": 0.08,
+      "flag_recall_at_threshold": null,
+      "flags_above_max_pass": "12/12"
+    },
+    "structure": {
+      "max_pass": 0.6,
+      "min_flag": 0.4,
+      "separates": false,
+      "threshold": null,
+      "flag_recall_at_threshold": null,
+      "flags_above_max_pass": "7/12"
+    },
+    "contour": {
+      "max_pass": 0.212,
+      "min_flag": -0.089,
+      "separates": false,
+      "threshold": null,
+      "flag_recall_at_threshold": null,
+      "flags_above_max_pass": "8/12"
+    }
+  }
+}
