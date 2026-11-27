@@ -41,9 +41,7 @@ def load_scripts():
         if sum(1 for sc in s.get('scenes') or [] for l in sc.get('lines') or []
                if l.get('type') == 'dialogue') < 20:
             continue          # legacy scripts parsed as all-'description' carry no dialogue
-        show = d.get('project_id') or d.get('series') or '?'
-        if 'Star Trek' in str(show) or show == 'Main Series':
-            show = 'legacy_trek'
+        show = d.get('project_id') or 'legacy'      # pre-upgrade episodes have no project
         out[f.parent.name] = {'show': show, 'title': str(d.get('title') or '')[:40],
                               'beat': (d.get('arc_slot') or {}).get('episode_number'),
                               'script': s}
