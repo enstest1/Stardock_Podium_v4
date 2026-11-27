@@ -59,11 +59,14 @@ def produce_episode(project_id: str, *, theme: Optional[str] = None,
                     episode_id: Optional[str] = None,
                     season_episodes: int = 6,
                     force: Optional[str] = None,
-                    stop_after: Optional[str] = None) -> Dict[str, Any]:
+                    stop_after: Optional[str] = None,
+                    episode_number: Optional[int] = None) -> Dict[str, Any]:
     """Produce (or resume) one episode of ``project_id``.
 
     ``stop_after='outline'`` is ``plan-episode``: premise, cast and scene
     cards only; ``--resume <id>`` later continues from the saved cards.
+    ``stop_after='lint'`` writes and checks the script, no canon or audio
+    (EXP-ABLATE). ``episode_number`` pins the season slot (default: next).
     """
     from story_structure import get_story_structure
     from story_os.asyncio_compat import run_coro
@@ -89,11 +92,12 @@ def produce_episode(project_id: str, *, theme: Optional[str] = None,
 
     if existing is None:
         if not theme and feature_enabled('USE_WRITERS_ROOM', default=False):
-            theme = _choose_premise(ss, project, minutes, report)
+            theme = _choose_premise(ss, project, minutes, report, episode_number)
         started = time.time()
         episode = ss.generate_episode_structure({
             'project_id': project_id, 'theme': theme,
-            'target_duration': minutes or project.episode_minutes})
+            'target_duration': minutes or project.episode_minutes,
+            **({'episode_number': episode_number} if episode_number else {})})
         report['stages']['structure'] = {'seconds': round(time.time() - started, 1)}
         eid = episode['episode_id']
     else:
@@ -208,6 +212,9 @@ def produce_episode(project_id: str, *, theme: Optional[str] = None,
                                                        'cross_episode_jaccard', 'flags')}}
         res = stage('lint', lint_and_metrics, config={'lines': _lines_of(script)})
         report.update(res or {})
+        if stop_after == 'lint':
+            report['stopped_after'] = 'lint'
+            return _finish(report, t0, ep_dir)
 
         def extract():
             ss._extract_canon(ep, script)
@@ -266,13 +273,13 @@ def _finish(report: Dict[str, Any], t0: float, ep_dir: Path) -> Dict[str, Any]:
     return report
 
 
-def _choose_premise(ss, project, minutes, report) -> Optional[str]:
+def _choose_premise(ss, project, minutes, report, episode_number=None) -> Optional[str]:
     from story_os.canon_store import CanonStore
     from story_os.roadmap import milestone_for
     from story_os.writers_room import choose_premise
     pid = project.project_id
-    n_next = 1 + max([e.get('episode_number', 0) for e in ss.list_episodes()
-                      if e.get('project_id') == pid], default=0)
+    n_next = episode_number or 1 + max([e.get('episode_number', 0) for e in ss.list_episodes()
+                                        if e.get('project_id') == pid], default=0)
     slot = milestone_for(pid, 1, n_next) or {}
     identity = projects.load_identity(pid)
     ctx = (projects.format_brief(project, projects.load_format(pid), identity)

@@ -1674,16 +1674,18 @@ Format each character as a detailed profile.
                          'uncertain or disputed.')
         elif scene.get('card'):
             parts.append(render_card_block(scene, previous_scene_script, next_scene))
-            try:
-                from story_os.characters import load_profiles, render_character_briefs
-                from story_os.canon_store import CanonStore
-                briefs = render_character_briefs(
-                    scene['card'], load_profiles(project.project_id),
-                    CanonStore.for_episode(episode))
-                if briefs:
-                    parts.append(briefs)
-            except Exception as e:
-                logger.warning('Character briefs skipped: %s', e)
+            from story_os.flags import feature_enabled
+            if feature_enabled('USE_CHARACTER_BRIEFS', default=True):   # EXP-ABLATE arm A turns off
+                try:
+                    from story_os.characters import load_profiles, render_character_briefs
+                    from story_os.canon_store import CanonStore
+                    briefs = render_character_briefs(
+                        scene['card'], load_profiles(project.project_id),
+                        CanonStore.for_episode(episode))
+                    if briefs:
+                        parts.append(briefs)
+                except Exception as e:
+                    logger.warning('Character briefs skipped: %s', e)
         else:
             parts.append(f"Scene plan: {scene.get('plot', '')}")
         parts.append(
