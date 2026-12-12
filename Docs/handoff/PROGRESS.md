@@ -77,3 +77,9 @@ Added per-show sound settings (`sound/mix.json`: mix preset balanced/intimate/ci
 - Fixed: "line dead" / "left through the door" were stored as irreversible and tripped `canon_contradiction`; rule tightened, 3 records corrected (supersede ops, originals kept).
 - Added: duplicate-promise merge (overlap shortlist + judge; at extraction and `dedupe-promises`; 4 merged in Mesquite Flats). Per-role LLM fallback (judge_b -> openai/gpt-4.1 via OpenRouter; OpenAI account has no credits). UTF-8 logging (Windows console tracebacks gone).
 - Not done: `pip install pypdf python-docx` (install was not permitted from the session; loaders already exist). Suite: 137 passed.
+
+### 2026-12-11 — EXP-ABLATE result
+- The 2026-11-27 run wrote all 9 scripts (arms A/B/C x slots E3-E5) but died before `report.md`/`results.json`. Added `exp_ablate.py --measure <dir>` (scores saved scripts, no new writing), `runs.json` saved per script, errors recorded in the report instead of crashing. Production reports now store per-episode LLM usage (were process totals); the 11-27 costs are derived from the cumulative figures.
+- Result (`experiments/ablation/2026-11-27/report.md`): voice attribution A 70.0 % / B 81.1 % / C 81.1 %; cost per script A $0.37 / B $0.41 / C $0.62. Pairwise: B vs A 1-1 (one undecided); C vs B 0-1 (two undecided).
+- Decision: character briefs **keep** (+11 points for +$0.04); writers room stays **opt-in** (+50 % cost, no preference win). Both already the defaults.
+- Caveat: judge_b (gpt-4.1) tied all 6 pairs (position flips), so preference rests on judge_a alone; 3 slots is a small sample. Measuring cost ≈ $0.5. OpenAI direct account still has no credits (fallback via OpenRouter worked).

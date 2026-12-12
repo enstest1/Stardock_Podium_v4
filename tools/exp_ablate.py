@@ -284,8 +284,8 @@ def measure(runs, cast, out, source, slots, arms, date):
         rs = [r for r in runs if r['arm'] == a]
         md.append(f"| {a} | {va[a]} | {cost[a]} | {sum((r['lint'] or {}).get('error', 0) for r in rs)} | "
                   f"{mean(a, 'words')} |")
-    md += ['', '| slot | pair | winner | wins a/b | ties | judges |', '|---|---|---|---|---|---|']
-    md += [f"| E{c['slot']} | {c['a']} vs {c['b']} | {c['winner']} | {c['wins_a']}/{c['wins_b']} | {c['ties']} | "
+    md += ['', '| slot | pair | winner (arm) | wins first/second | ties | judges |', '|---|---|---|---|---|---|']
+    md += [f"| E{c['slot']} | {c['a']} vs {c['b']} | {c.get(c['winner'], c['winner'])} | {c['wins_a']}/{c['wins_b']} | {c['ties']} | "
            f"{', '.join(f'{k}: {v}' for k, v in c['by_judge'].items())} |" for c in comps]
     md += ['', f"**Decision:** character briefs **{decision['character_briefs']}**; writers room default "
            f"**{decision['writers_room_default']}** (C won {c_wins}/{len(bc)} decided C-vs-B pairs).",
