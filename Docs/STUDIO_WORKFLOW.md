@@ -51,6 +51,13 @@ The old Star Trek pipeline (`generate-episode`, `new-show`, ...) still works unc
 
 ## 2. Everyday recipes
 
+`python main.py --help` lists the studio commands; `--help-all` lists every command
+(older pipeline, maintenance and specialist tools all still work).
+
+Models (data/llm_config.json, 2026-12-11): planning + scripts Opus 5.5; editor, canon
+extraction and judge 1 Sonnet 5.5; judge 2 Gemini 3.8 Flash (fallback Gemini 3.1 Pro).
+About $0.50 of model calls per 5-minute episode; voices are local (free).
+
 **Make a new show and its first episode**
 ```
 python main.py create-podcast "a night-shift radio host takes calls from people in other years" --minutes 5 --produce
@@ -63,6 +70,17 @@ Add `--no-audio` to read the script before rendering.
 python main.py produce-episode static_at_mesquite_flats
 python main.py produce-episode static_at_mesquite_flats --theme "the caller from 1962 asks for Owen by name"
 ```
+
+**Several episodes in one go (then listen in one sitting)**
+```
+python main.py produce-season static_at_mesquite_flats --episodes 3
+```
+Writes and renders up to 3 episodes. Each one that passes every check (lint, originality,
+canon extraction, all lines voiced, loudness) is approved before the next is written, so the
+story carries on. It stops at the first episode that fails a check (left as a draft), at an
+error, or at the end of the season plan, and puts `<n>_<Title>.mp3` on the Desktop.
+It will not start while an earlier episode is still a draft: approve or unapprove it first.
+Didn't like one? `unapprove-episode <id>`, then `produce-episode <project> --resume <id> --force script`.
 
 **Something failed or you edited the script by hand**
 ```
