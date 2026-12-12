@@ -77,6 +77,7 @@ def produce_episode(project_id: str, *, theme: Optional[str] = None,
     ss = get_story_structure()
     report: Dict[str, Any] = {'project_id': project_id, 'mode': project.mode, 'stages': {}}
     t0 = time.time()
+    usage0 = json.loads(json.dumps(llm.usage_totals))
 
     if not episode_id and project.capability('season_plan') != 'none':
         from story_os.roadmap import create_season, load_roadmap
@@ -146,7 +147,7 @@ def produce_episode(project_id: str, *, theme: Optional[str] = None,
                                    ('setting', 'focus', 'goal', 'turn', 'outcome')},
                                 'plot': None if sc.get('card') else sc.get('plot')}
                                for sc in ep.get('scenes') or []]
-            return _finish(report, t0, ep_dir)
+            return _finish(report, t0, ep_dir, usage0)
 
         def write():
             ss.defer_canon = True
@@ -214,7 +215,7 @@ def produce_episode(project_id: str, *, theme: Optional[str] = None,
         report.update(res or {})
         if stop_after == 'lint':
             report['stopped_after'] = 'lint'
-            return _finish(report, t0, ep_dir)
+            return _finish(report, t0, ep_dir, usage0)
 
         def extract():
             ss._extract_canon(ep, script)
@@ -262,12 +263,19 @@ def produce_episode(project_id: str, *, theme: Optional[str] = None,
         else:
             report['auto_approve_skipped'] = why
             logger.info('Not auto-approved: %s', '; '.join(why))
-    return _finish(report, t0, ep_dir)
+    return _finish(report, t0, ep_dir, usage0)
 
 
-def _finish(report: Dict[str, Any], t0: float, ep_dir: Path) -> Dict[str, Any]:
+def _finish(report: Dict[str, Any], t0: float, ep_dir: Path,
+            usage0: Optional[Dict[str, Dict[str, int]]] = None) -> Dict[str, Any]:
     report['total_seconds'] = round(time.time() - t0, 1)
-    report['llm_usage'] = llm.usage_totals
+    # this episode's calls only: usage_totals is process-wide, so a second
+    # episode in the same process would otherwise report both
+    usage0 = usage0 or {}
+    report['llm_usage'] = {
+        m: {k: v - usage0.get(m, {}).get(k, 0) for k, v in t.items()}
+        for m, t in llm.usage_totals.items()
+        if t.get('calls', 0) - usage0.get(m, {}).get('calls', 0) > 0}
     with open(ep_dir / 'production_report.json', 'w', encoding='utf-8') as f:
         json.dump(report, f, indent=2, default=str)
     return report
