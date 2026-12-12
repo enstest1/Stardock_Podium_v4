@@ -27,11 +27,13 @@
       "reasoning_headroom": 3000
     },
     "judge_b": {
-      "provider": "openai",
-      "model": "gpt-4.1",
+      "provider": "openrouter",
+      "model": "google/gemini-3.8-flash",
+      "reasoning_headroom": 3000,
       "fallback": {
         "provider": "openrouter",
-        "model": "openai/gpt-4.1"
+        "model": "google/gemini-3.1-pro-preview",
+        "reasoning_headroom": 3000
       }
     }
   },

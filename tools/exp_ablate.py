@@ -103,9 +103,19 @@ def fresh_copy(src: str, dst: str):
     if d_dst.exists():
         shutil.rmtree(d_dst)
     shutil.copytree(d_src, d_dst, ignore=shutil.ignore_patterns('feed', 'cover.jpg'))
-    cfg = json.loads((d_dst / 'project.json').read_text(encoding='utf-8'))
-    cfg.update(project_id=dst, auto_approve=False)
-    (d_dst / 'project.json').write_text(json.dumps(cfg, indent=2), encoding='utf-8')
+    # every saved file that names the source project must name the copy: a
+    # roadmap that still said the source was saved back into the real show
+    # (2026-11-27 run marked the real episodes 4 and 5 'written')
+    for f in d_dst.rglob('*.json'):
+        try:
+            data = json.loads(f.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get('project_id') == src:
+            data['project_id'] = dst
+            if f == d_dst / 'project.json':
+                data['auto_approve'] = False
+            f.write_text(json.dumps(data, indent=2), encoding='utf-8')
 
 
 def _cleanup(pid):
@@ -160,7 +170,10 @@ def run_one(src, arm, slot, out_dir):
 
 def cost_usd(usage):
     # OpenRouter list prices per 1M tokens (in, out) as used in the reports; rough
-    price = {'anthropic/claude-opus-5.5': (5, 25), 'anthropic/claude-sonnet-5.5': (3, 15),
+    # OpenRouter list prices checked 2026-12-11
+    price = {'anthropic/claude-fable-5.2': (8, 40), 'anthropic/claude-opus-5.5': (4, 20),
+             'anthropic/claude-sonnet-5.5': (2, 10),
+             'google/gemini-3.8-flash': (0.83, 4.12), 'google/gemini-3.1-pro-preview': (2, 12),
              'openai/gpt-4.1': (2, 8), 'gpt-4.1': (2, 8)}
     return round(sum(price.get(m, (3, 15))[0] * u.get('prompt_tokens', 0) / 1e6
                      + price.get(m, (3, 15))[1] * u.get('completion_tokens', 0) / 1e6

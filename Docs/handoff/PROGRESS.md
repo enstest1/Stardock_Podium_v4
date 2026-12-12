@@ -87,3 +87,13 @@ Added per-show sound settings (`sound/mix.json`: mix preset balanced/intimate/ci
 - gitignore: `assets/library/` (SFX cache, rights unknown/non-commercial) and voice clone samples stay out of the public repo.
 - Episode 3 "Demolition Weather" `ep_9a15e04a` written + rendered: 654 words, lint 0/0, no originality flags, 5:22, 68/68 lines, 44/44 cues; ≈ $0.40. Awaiting listen (`3_Demolition_Weather.mp3` on Desktop), then `approve-episode`. Suite: 143 passed.
 - `feature/upgrade-v5` merged to `main` (user approved 2026-12-11).
+- Episode 3 approved (canon 94 events / 40 promises; replan unchanged). Episode 4 "Second Voice" `ep_cb3c922d` written + rendered on Opus 5.5: 663 words, lint 0/0, no originality flags, 5:14, 72/72 lines, 39/39 cues. Awaiting listen, then `approve-episode`.
+- Writer upgrade: `planner` + `writer` -> `anthropic/claude-fable-5.2` (OpenRouter $8/$40 per 1M, 2x Opus 5.5), each falling back to Opus 5.5. Episode 5 is the first written by Fable. exp_ablate price table updated (Opus 5.5 is $4/$20, not $5/$25: the 11-27 cost figures are ~20 % high; ratios unchanged).
+
+### 2026-12-11 (later) — streamline + v5.0
+- Models: Fable 5.2 switch reverted (2x cost, unproven gain); planner + writer back on Opus 5.5. judge_b -> `google/gemini-3.8-flash` (fallback Gemini 3.1 Pro). Bias probe on 6 ablation pairs, both orders: same verdict both ways 6/6 (Gemini 3.8 Flash), 3/6 (Gemini 3.1 Pro), 2/6 (GPT-4.1).
+- EXP-ABLATE re-scored with the new judges: voice attribution A 72.2 / B 87.8 / C 80.0 %; $/script A 0.30 / B 0.33 / C 0.47. Same decisions (briefs keep, writers room opt-in). Note: overall preference B vs A went to A in 2 of 3 slots; briefs stay on by the voice-attribution rule.
+- Fixed: ablation copies kept the source project id in roadmap.json, so the 11-27 run marked the real show's episodes 4 and 5 "written". `fresh_copy` now renames the id in every JSON file; real roadmap episode 5 set back to planned (v0012).
+- New `produce-season <project> --episodes N`: produce, check (auto-approval gate), approve, next; stops at a failed check / error / season end; refuses while a draft exists; listening copies on the Desktop.
+- `--help` lists 20 studio commands; `--help-all` lists all 61 (all still work).
+- Suite: 149 passed. Merged to main and tagged `v5.0`.

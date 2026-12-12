@@ -83,6 +83,14 @@ class CommandRegistry:
 # Initialize command registry
 cmd_registry = CommandRegistry()
 
+# The everyday studio workflow (Docs/STUDIO_WORKFLOW.md), in --help order.
+CORE_COMMANDS = [
+    'create-podcast', 'list-projects', 'produce-episode', 'produce-season', 'plan-episode',
+    'write-and-render', 'approve-episode', 'unapprove-episode', 'roadmap-show', 'canon-show',
+    'lint-episode', 'project-settings', 'sound-settings', 'dialin-samples', 'voice-catalog',
+    'audition-voice', 'make-intro', 'rights-report', 'publish', 'doctor',
+]
+
 # Define argument types for better clarity
 STR_ARG = {'type': str}
 INT_ARG = {'type': int}
@@ -1089,6 +1097,27 @@ def cmd_produce_episode(args):
 
 
 @register_command(
+    name="produce-season",
+    help_text='Produce several episodes in a row; each is approved if every check passes, '
+              'stops at the first that fails or at the end of the season plan',
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--episodes', **INT_ARG, 'required': True, 'help': 'How many episodes at most'},
+        {'name': '--minutes', **INT_ARG, 'required': False, 'help': 'Override episode length'},
+        {'name': '--no-copy', **BOOL_ARG,
+         'help': 'Do not put listening copies (<n>_<Title>.mp3) on the Desktop'},
+    ]
+)
+def cmd_produce_season(args):
+    from story_os.season_run import produce_season
+    res = produce_season(args.project_id, args.episodes, minutes=args.minutes,
+                         copy_to=None if args.no_copy else Path.home() / 'Desktop')
+    done = [e for e in res['episodes'] if e.get('status') == 'approved']
+    print(f"\n{len(done)} episode(s) produced and approved.")
+    return res['ok']
+
+
+@register_command(
     name="write-and-render",
     help_text='Resume a project episode: rewrite script from its scene cards, then render audio',
     arguments=[
@@ -1738,14 +1767,27 @@ def main():
     # Add version
     parser.add_argument('--version', action='version', version='Stardock Podium v0.1.0')
     
-    # Create subparsers for each command
-    subparsers = parser.add_subparsers(dest='command', help='Command to execute')
-    
-    # Register all commands from the registry
-    for cmd_name, cmd_info in cmd_registry.get_all_commands().items():
-        cmd_parser = subparsers.add_parser(cmd_name, help=cmd_info['help'])
+    # --help lists the studio commands; every other command still works and
+    # is listed by --help-all (older pipeline, maintenance, specialist tools)
+    show_all = '--help-all' in sys.argv
+    if show_all:
+        sys.argv = [a if a != '--help-all' else '--help' for a in sys.argv]
+    parser.epilog = ('' if show_all else
+                     f'{len(cmd_registry.get_all_commands()) - len(CORE_COMMANDS)} more commands '
+                     '(older pipeline, maintenance, specialist tools): python main.py --help-all')
+    subparsers = parser.add_subparsers(dest='command', metavar='<command>',
+                                       title='commands' if show_all else 'studio commands')
+    commands = cmd_registry.get_all_commands()
+    order = [c for c in CORE_COMMANDS if c in commands] + [c for c in commands if c not in CORE_COMMANDS]
+    for cmd_name in order:
+        cmd_info = commands[cmd_name]
+        listed = show_all or cmd_name in CORE_COMMANDS
+        # a subcommand added without help= is left out of the --help list
+        cmd_parser = (subparsers.add_parser(cmd_name, help=cmd_info['help'], description=cmd_info['help'])
+                      if listed else subparsers.add_parser(cmd_name, description=cmd_info['help']))
         
         for arg in cmd_info['arguments']:
+            arg = dict(arg)
             arg_name = arg.pop('name')
             cmd_parser.add_argument(arg_name, **arg)
     
