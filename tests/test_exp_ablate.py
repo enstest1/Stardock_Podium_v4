@@ -50,3 +50,19 @@ def test_runs_json_usage_wins(tmp_path, monkeypatch):
                                         encoding='utf-8')
     runs = e.load_runs(tmp_path, [3], ['A'])
     assert runs[0]['usage'] == own and 'usage_note' not in runs[0]
+
+
+def test_fresh_copy_renames_project_everywhere(tmp_path, monkeypatch):
+    e = _load()
+    from story_os import projects
+    monkeypatch.setattr(projects, 'project_dir', lambda pid: tmp_path / pid)
+    src = tmp_path / 'show'
+    (src / 'seasons' / '1').mkdir(parents=True)
+    (src / 'project.json').write_text(json.dumps({'project_id': 'show', 'auto_approve': True}))
+    (src / 'seasons' / '1' / 'roadmap.json').write_text(json.dumps({'project_id': 'show', 'milestones': []}))
+    e.fresh_copy('show', 'tmp1')
+    assert json.loads((tmp_path / 'tmp1' / 'project.json').read_text()) == {'project_id': 'tmp1',
+                                                                           'auto_approve': False}
+    rm = json.loads((tmp_path / 'tmp1' / 'seasons' / '1' / 'roadmap.json').read_text())
+    assert rm['project_id'] == 'tmp1'
+    assert json.loads((src / 'seasons' / '1' / 'roadmap.json').read_text())['project_id'] == 'show'
