@@ -87,3 +87,5 @@ Added per-show sound settings (`sound/mix.json`: mix preset balanced/intimate/ci
 - gitignore: `assets/library/` (SFX cache, rights unknown/non-commercial) and voice clone samples stay out of the public repo.
 - Episode 3 "Demolition Weather" `ep_9a15e04a` written + rendered: 654 words, lint 0/0, no originality flags, 5:22, 68/68 lines, 44/44 cues; ≈ $0.40. Awaiting listen (`3_Demolition_Weather.mp3` on Desktop), then `approve-episode`. Suite: 143 passed.
 - `feature/upgrade-v5` merged to `main` (user approved 2026-12-11).
+- Episode 3 approved (canon 94 events / 40 promises; replan unchanged). Episode 4 "Second Voice" `ep_cb3c922d` written + rendered on Opus 5.5: 663 words, lint 0/0, no originality flags, 5:14, 72/72 lines, 39/39 cues. Awaiting listen, then `approve-episode`.
+- Writer upgrade: `planner` + `writer` -> `anthropic/claude-fable-5.2` (OpenRouter $8/$40 per 1M, 2x Opus 5.5), each falling back to Opus 5.5. Episode 5 is the first written by Fable. exp_ablate price table updated (Opus 5.5 is $4/$20, not $5/$25: the 11-27 cost figures are ~20 % high; ratios unchanged).

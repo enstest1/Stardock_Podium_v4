@@ -3,13 +3,23 @@
   "roles": {
     "planner": {
       "provider": "openrouter",
-      "model": "anthropic/claude-opus-5.5",
-      "reasoning_headroom": 3000
+      "model": "anthropic/claude-fable-5.2",
+      "reasoning_headroom": 3000,
+      "fallback": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-opus-5.5",
+        "reasoning_headroom": 3000
+      }
     },
     "writer": {
       "provider": "openrouter",
-      "model": "anthropic/claude-opus-5.5",
-      "reasoning_headroom": 3000
+      "model": "anthropic/claude-fable-5.2",
+      "reasoning_headroom": 3000,
+      "fallback": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-opus-5.5",
+        "reasoning_headroom": 3000
+      }
     },
     "editor": {
       "provider": "openrouter",

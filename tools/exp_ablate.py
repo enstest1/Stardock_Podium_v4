@@ -160,7 +160,9 @@ def run_one(src, arm, slot, out_dir):
 
 def cost_usd(usage):
     # OpenRouter list prices per 1M tokens (in, out) as used in the reports; rough
-    price = {'anthropic/claude-opus-5.5': (5, 25), 'anthropic/claude-sonnet-5.5': (3, 15),
+    # OpenRouter list prices checked 2026-12-11
+    price = {'anthropic/claude-fable-5.2': (8, 40), 'anthropic/claude-opus-5.5': (4, 20),
+             'anthropic/claude-sonnet-5.5': (2, 10),
              'openai/gpt-4.1': (2, 8), 'gpt-4.1': (2, 8)}
     return round(sum(price.get(m, (3, 15))[0] * u.get('prompt_tokens', 0) / 1e6
                      + price.get(m, (3, 15))[1] * u.get('completion_tokens', 0) / 1e6
