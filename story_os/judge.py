@@ -21,7 +21,7 @@ SYSTEM = ('You are a strict, fair story judge. Compare two texts on the '
           'Reply with JSON only, no other text: '
           '{"analysis": "<2-4 sentences on both texts>", "winner": 1 or 2 or 0} '
           '(0 = no meaningful difference).')
-_WINNER = re.compile(r'"?winner"?\s*[:=]\s*"?([012])')
+_WINNER = re.compile(r'"?winner"?\s*[:=]\s*"?([012])\b')
 
 
 def _ask(role: str, question: str, context: str, t1: str, t2: str) -> int:
