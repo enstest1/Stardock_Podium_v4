@@ -59,9 +59,9 @@ episodes/*/audio/
 !assets/music/*.wav
 !assets/music/*.mp3
 
-# Casting / XTTS reference samples (tracked intentionally)
-!voices/samples/**/*.wav
-!voices/samples/**/*.mp3
+# Casting / XTTS reference samples: private (voice clones), local only.
+# The repo is public; never un-ignore these. (One older sample was tracked
+# before this rule and stays tracked.)
 
 # Temporary files
 *.tmp
@@ -82,3 +82,14 @@ Thumbs.db
 
 # Repomix
 repomix-output.xml 
+# v5 runtime data (like episodes/)
+# SFX/ambience library: generated or third-party audio, rights mostly unknown
+# or non-commercial (see index.json rights); a local cache, re-created on use
+assets/library/
+backups/
+data/projects/
+data/active_show.json
+
+# experiment audio (reports and results.json are tracked)
+experiments/**/*.wav
+experiments/**/*.mp3

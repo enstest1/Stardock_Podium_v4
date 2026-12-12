@@ -27,12 +27,37 @@ except ImportError:
 # Local imports
 from book_knowledge import get_knowledge_context
 from episode_memory import get_episode_memory
-from mem0_client import get_mem0_client
+from mem0_client import get_mem0_client, LEGACY_PROJECT
 from script_line_ids import ensure_script_line_ids
+from story_os.legacy import legacy
 from config.paths import SHOWS_DIR
 
 # Setup logging
 logger = logging.getLogger(__name__)
+
+def fix_speech_in_cues(lines: List[Dict[str, Any]], cast: List[str]) -> List[Dict[str, Any]]:
+    """Turn sound cues that contain speech into dialogue lines (voiced, with fx)."""
+    from audio_timeline import speech_in_cue
+    firsts = {c.split()[0].lower(): c.split()[0].upper() for c in cast if c}
+    last_who = None
+    out = []
+    for l in lines:
+        hit = speech_in_cue(l.get('content', '')) if l.get('type') == 'sound_effect' else None
+        if not hit:
+            out.append(l)
+            continue
+        who, words, fx = hit
+        speaker = firsts.get((who or '').lower()) or last_who or 'EXTRA'
+        last_who = speaker
+        new = {'type': 'dialogue', 'character': speaker, 'content': words,
+               'converted_from_cue': l.get('content')}
+        if fx:
+            new['fx'] = fx
+        if l.get('line_id'):
+            new['line_id'] = l['line_id']
+        out.append(new)
+    return out
+
 
 class StoryStructure:
     """Handles story structure using Save the Cat beat sheet approach."""
@@ -141,7 +166,7 @@ class StoryStructure:
         self.episodes_dir.mkdir(exist_ok=True)
         
         # Get mem0 client
-        self.mem0_client = get_mem0_client()
+        self.mem0_client = get_mem0_client().for_project(LEGACY_PROJECT)  # GEN-003
         
         # OpenAI (optional — ``get_episode`` / file paths work without a key; LLM
         # generation requires OPENAI_API_KEY or OPENROUTER_API_KEY).
@@ -178,6 +203,19 @@ class StoryStructure:
                 "Episodes will generate without series bible context."
             )
 
+    def _llm(self, role: str, system: str, user: str, *,
+             max_tokens: Optional[int] = None,
+             temperature: Optional[float] = None) -> str:
+        """Role-routed completion (BASE-002) using this instance's clients."""
+        from story_os import llm
+        clients = {}
+        if getattr(self, 'using_openrouter', False):
+            clients['openrouter'] = self.openrouter_client
+        if self.client is not None:
+            clients['openai'] = self.client
+        return llm.complete(role, system, user, max_tokens=max_tokens,
+                            temperature=temperature, clients=clients)
+
     def complete_text(
         self,
         system: str,
@@ -186,32 +224,9 @@ class StoryStructure:
     ) -> str:
         """Single chat completion (sync); shared by agentic planner."""
         try:
-            if self.using_openrouter:
-                response = self.openrouter_client.chat.completions.create(
-                    model="anthropic/claude-opus-4.5",
-                    messages=[
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": user},
-                    ],
-                    temperature=0.65,
-                    max_tokens=min(max_tokens, 4096),
-                )
-            else:
-                if self.client is None:
-                    logger.error(
-                        "complete_text: set OPENAI_API_KEY or OPENROUTER_API_KEY"
-                    )
-                    return ""
-                response = self.client.chat.completions.create(
-                    model="gpt-4o",
-                    messages=[
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": user},
-                    ],
-                    temperature=0.65,
-                    max_tokens=max_tokens,
-                )
-            return (response.choices[0].message.content or "").strip()
+            return self._llm('writer', system, user,
+                             max_tokens=min(max_tokens, 4096),
+                             temperature=0.65)
         except Exception as e:
             logger.error("complete_text failed: %s", e)
             return ""
@@ -225,9 +240,12 @@ class StoryStructure:
         Returns:
             Dictionary with complete episode structure
         """
+        if episode_data.get("project_id"):
+            return self._generate_project_episode_structure(episode_data)
+
         # Generate or use episode ID
         episode_id = episode_data.get("episode_id", f"ep_{uuid.uuid4().hex[:8]}")
-        
+
         # Get episode number
         episode_number = episode_data.get("episode_number")
         if episode_number is None:
@@ -302,6 +320,90 @@ class StoryStructure:
         
         return episode
     
+    # ----------------------------------------------------- projects (GEN-001)
+
+    def _project_context(self, episode: Dict[str, Any]):
+        """(project, format, identity) for a project episode, else None."""
+        pid = episode.get('project_id')
+        if not pid:
+            return None
+        from story_os import projects
+        project = projects.load_project(pid)
+        fmt = projects.load_format(pid)
+        try:
+            identity = projects.load_identity(pid)
+        except Exception:
+            identity = None
+        return project, fmt, identity
+
+    def _generate_project_episode_structure(
+            self, episode_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Episode skeleton for a project: no global bible, no Mem0 writes."""
+        from story_os import projects
+        pid = episode_data['project_id']
+        project = projects.load_project(pid)
+        fmt = projects.load_format(pid)
+        try:
+            identity = projects.load_identity(pid)
+        except Exception:
+            identity = None
+        episode_id = episode_data.get("episode_id") or f"ep_{uuid.uuid4().hex[:8]}"
+        number = episode_data.get("episode_number")
+        if number is None:
+            existing = [e for e in self.list_episodes()
+                        if e.get('project_id') == pid]
+            number = max([e.get('episode_number', 0) for e in existing],
+                         default=0) + 1
+        minutes = episode_data.get("target_duration") or project.episode_minutes
+        theme = episode_data.get("theme") or project.idea
+        brief = projects.format_brief(project, fmt, identity)
+        season = int(episode_data.get("season_number") or 1)
+        from story_os.roadmap import milestone_for
+        slot = milestone_for(pid, season, number)
+        if slot and not episode_data.get("theme"):
+            theme = slot.get('arc_beat') or theme
+        title = (episode_data.get("title") or (slot or {}).get('title')
+                 or self._generate_project_title(fmt, brief, theme, number))
+        episode = {
+            "episode_id": episode_id,
+            "project_id": pid,
+            "mode": project.mode,
+            "title": title,
+            "series": project.title,
+            "episode_number": number,
+            "season_number": season,
+            "theme": theme,
+            "format_brief": brief,
+            "created_at": time.time(),
+            "target_duration_minutes": minutes,
+            "status": "draft",
+            "beats": self._calculate_beat_durations(minutes),
+            "characters": [],
+            "scenes": [],
+            "script": None,
+            "audio": None,
+            "metadata": {},
+        }
+        if slot:
+            episode["arc_slot"] = slot
+        self._save_episode(episode)
+        return episode
+
+    def _generate_project_title(self, fmt, brief: str, theme: str,
+                                number: int) -> str:
+        prompt = (f"Generate an {fmt.title_prompt_noun}.\n{brief}\n"
+                  f"Episode {number} premise: {theme}\n"
+                  "Reply with the title only: two to six words, original, "
+                  "no quotation marks.")
+        try:
+            title = self._llm('planner', f"You are {fmt.writer_persona}.",
+                              prompt, max_tokens=30, temperature=0.8)
+            title = title.strip().strip('"').strip("'").splitlines()[0].strip()
+            return title[:80] or f"Episode {number}"
+        except Exception as e:
+            logger.error("Error generating project title: %s", e)
+            return f"Episode {number}"
+
     def _calculate_beat_durations(self, target_duration: int) -> List[Dict[str, Any]]:
         """Calculate durations for each beat based on target episode length.
         
@@ -355,7 +457,7 @@ class StoryStructure:
         """
         try:
             # Prepare prompt for title generation
-            prompt = "Generate a Star Trek-style podcast episode title"
+            prompt = legacy('title_prompt_prefix')
             
             if theme:
                 prompt += f" with the theme of '{theme}'"
@@ -368,32 +470,10 @@ class StoryStructure:
             
             prompt += ". The title should be catchy, intriguing, and reference sci-fi concepts."
             
-            # Use OpenRouter with Claude Opus 4.5 if available, otherwise fallback to OpenAI
-            if self.using_openrouter:
-                response = self.openrouter_client.chat.completions.create(
-                    model="anthropic/claude-opus-4.5",
-                    messages=[
-                        {"role": "system", "content": "You are a professional sci-fi writer specializing in Star Trek."},
-                        {"role": "user", "content": prompt}
-                    ],
-                    temperature=0.7,
-                    max_tokens=50
-                )
-            else:
-                if self.client is None:
-                    raise RuntimeError("no OpenAI / OpenRouter client")
-                response = self.client.chat.completions.create(
-                    model="gpt-4o",
-                    messages=[
-                        {"role": "system", "content": "You are a professional sci-fi writer specializing in Star Trek."},
-                        {"role": "user", "content": prompt}
-                    ],
-                    temperature=0.7,
-                    max_tokens=50
-                )
-            
-            # Extract and clean the title
-            title = response.choices[0].message.content.strip()
+            title = self._llm(
+                'planner',
+                legacy('title_system'),
+                prompt, max_tokens=50, temperature=0.7)
             
             # Remove quotes if present
             if title.startswith('"') and title.endswith('"'):
@@ -482,6 +562,14 @@ class StoryStructure:
             logger.error(f"Episode not found: {episode_id}")
             return []
 
+        if episode.get('project_id'):
+            from story_os import projects
+            characters = projects.cast_as_characters(
+                projects.load_identity(episode['project_id']))
+            episode['characters'] = characters
+            self._save_episode(episode)
+            return characters
+
         bible_cast = self._load_bible_cast(episode)
         if bible_cast:
             return self._generate_with_permanent_cast(
@@ -489,8 +577,8 @@ class StoryStructure:
 
         try:
             character_archetypes = self.mem0_client.search_memory(
-                "Star Trek character archetypes",
-                user_id="reference_materials",
+                legacy('archetype_query'),
+                user_id=self.mem0_client._ns('refs'),
                 memory_type=self.mem0_client.REFERENCE_MATERIAL,
                 limit=3
             )
@@ -546,42 +634,12 @@ The cast should serve the story you're telling, not a generic template.
 Format each character as a detailed profile.
 """
             
-            # Use OpenRouter with Claude Opus 4.5 if available, otherwise fallback to OpenAI
-            if self.using_openrouter:
-                response = self.openrouter_client.chat.completions.create(
-                    model="anthropic/claude-opus-4.5",
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": self.knowledge.build_system_prompt(
-                                "You are a Star Trek universe expert and character creator."
-                            ),
-                        },
-                        {"role": "user", "content": prompt}
-                    ],
-                    temperature=0.8,
-                    max_tokens=2000
-                )
-            else:
-                if self.client is None:
-                    raise RuntimeError("no OpenAI / OpenRouter client")
-                response = self.client.chat.completions.create(
-                    model="gpt-4o",
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": self.knowledge.build_system_prompt(
-                                "You are a Star Trek universe expert and character creator."
-                            ),
-                        },
-                        {"role": "user", "content": prompt}
-                    ],
-                    temperature=0.8,
-                    max_tokens=2000
-                )
-            
-            # Extract character data from response
-            character_text = response.choices[0].message.content
+            character_text = self._llm(
+                'planner',
+                self.knowledge.build_system_prompt(
+                    legacy('cast_system')
+                ),
+                prompt, max_tokens=2000, temperature=0.8)
             
             # Parse characters from the text
             characters = self._parse_characters(character_text)
@@ -722,7 +780,7 @@ Format each character as a detailed profile.
         guests: List[Dict[str, Any]] = []
         try:
             raw = self.complete_text(
-                'You are a Star Trek universe character designer.',
+                legacy('guest_system'),
                 guest_prompt,
                 max_tokens=600,
             )
@@ -882,6 +940,18 @@ Format each character as a detailed profile.
             episode["characters"] = characters
         
         try:
+            if self._use_scene_cards(episode):
+                card_scenes = self._generate_scenes_from_cards(episode)
+                if card_scenes:
+                    return card_scenes
+                if episode.get('project_id'):
+                    # The legacy outline path carries franchise prompts.
+                    logger.error('Scene cards failed twice for project episode.')
+                    return []
+                logger.warning('Scene cards failed twice; using legacy outline path.')
+            elif episode.get('project_id'):
+                return self._generate_segments_from_cards(episode)
+
             # Calculate number of scenes based on beats and target duration
             target_seconds = episode.get("target_duration_minutes", 30) * 60
             beats = episode.get("beats", [])
@@ -978,6 +1048,141 @@ Format each character as a detailed profile.
             logger.error(f"Error generating scenes: {e}")
             return []
     
+    def _use_scene_cards(self, episode: Dict[str, Any]) -> bool:
+        """NARRATIVE-001 card path: project capability, else the flag."""
+        ctx = self._project_context(episode)
+        if ctx is not None:
+            return ctx[0].capability('outline') == 'scene_cards'
+        from story_os.flags import feature_enabled
+        return feature_enabled('USE_SCENE_CARDS', default=False)
+
+    def _generate_segments_from_cards(self, episode: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """GEN-002: plan a nonfiction episode as validated segment cards."""
+        from story_os import segment_cards as sg
+        from story_os import claims as cl
+        from story_os import frameworks as fwk
+        from story_os.projects import load_project
+        from story_os.roadmap import assemble_context
+        proj = load_project(episode['project_id'])
+        claims_mode = bool(proj.capability('claims'))
+        claims = cl.retrieve(proj.project_id, f"{episode.get('title')} {episode.get('theme')}", 12) \
+            if claims_mode else []
+        objectives = (episode.get('arc_slot') or {}).get('objectives') or []
+        fw_id, fw_reason = fwk.select_framework(
+            episode.get('arc_slot'), fwk.load_history(proj.project_id),
+            family=proj.capability('frameworks'), genre=proj.genre)
+        episode['framework_block'] = fwk.render_framework_block(
+            fwk.REGISTRY[fw_id], episode.get('target_duration_minutes', 10))
+        prompt = sg.build_segment_prompt(episode, cl.render_claims_block(claims),
+                                         assemble_context(episode, 'plan'), objectives)
+        hosts = [(c.get('name') or '') for c in episode.get('characters') or []]
+        feedback = ''
+        for attempt in (1, 2):
+            raw = self.complete_text(sg.SEGMENTS_SYSTEM, prompt + feedback, max_tokens=4000)
+            cards, problems = sg.parse_segments(raw)
+            if not problems:
+                problems = sg.validate_segments(cards, hosts, claims_mode=claims_mode,
+                                                known_claims={c.claim_id for c in claims},
+                                                objectives=objectives)
+            if not problems:
+                scenes = sg.segments_to_scenes(cards, episode.get('target_duration_minutes', 10) * 60)
+                episode['scenes'] = scenes
+                episode.pop('framework_block', None)
+                episode.setdefault('metadata', {}).update(
+                    {'outline_mode': 'segments', 'framework': fw_id,
+                     'claims_offered': [c.claim_id for c in claims]})
+                self._save_episode(episode)
+                fwk.record(proj.project_id, episode['episode_id'],
+                           int(episode.get('episode_number') or 0), fw_id, fw_reason)
+                return scenes
+            logger.warning('Segment cards attempt %s rejected: %s', attempt, problems[:6])
+            feedback = ('\n\nYOUR PREVIOUS ANSWER WAS REJECTED. Fix these problems and '
+                        'return the full JSON again:\n- ' + '\n- '.join(problems[:12]))
+        return []
+
+    def _extract_canon(self, episode: Dict[str, Any], script: Dict[str, Any]) -> None:
+        if os.environ.get('STARDOCK_CANON', '1').lower() in ('0', 'false', 'no'):
+            return
+        try:
+            from story_os.canon_store import CanonStore
+            from story_os.canon_extract import extract_episode
+            store = CanonStore.for_episode(episode)
+            if store is None:
+                return
+            report = extract_episode(episode, script, store)
+            qdir = self.episodes_dir / episode['episode_id'] / 'quality'
+            qdir.mkdir(parents=True, exist_ok=True)
+            with open(qdir / 'extraction_report.json', 'w', encoding='utf-8') as f:
+                json.dump(report, f, indent=2)
+            logger.info('Canon extraction: %s accepted, %s rejected',
+                        report['accepted'], report['rejected'])
+        except Exception as e:
+            logger.warning('Canon extraction skipped: %s', e)
+
+    def _generate_scenes_from_cards(self, episode: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Plan the whole episode as ordered scene cards (one call, one re-ask)."""
+        from story_os import scene_cards as sc
+        continuity = ''
+        if episode.get('project_id'):
+            try:
+                from story_os.roadmap import assemble_context
+                continuity = assemble_context(episode, 'plan')
+            except Exception as e:
+                logger.warning('Story context skipped: %s', e)
+        try:
+            if episode.get('project_id'):
+                raise StopIteration  # projects: ledger only, no legacy memory
+            number = episode.get('episode_number', 0) or 0
+            if number > 1:
+                ctx = get_episode_memory().get_previous_episode_context(
+                    current_episode_number=number, series=episode.get('series'), limit=15)
+                continuity = '\n'.join((ctx.get('plot_points') or [])[:5]
+                                       + (ctx.get('unresolved_threads') or [])[:3])
+        except StopIteration:
+            pass
+        except Exception as e:
+            logger.warning('Card continuity context skipped: %s', e)
+        cast_names = [(c.get('name') or '').strip() for c in episode.get('characters') or []]
+        fw_id = None
+        if episode.get('project_id'):
+            try:
+                from story_os import frameworks as fwk
+                from story_os.projects import load_project
+                proj = load_project(episode['project_id'])
+                fw_id, fw_reason = fwk.select_framework(
+                    episode.get('arc_slot'), fwk.load_history(episode['project_id']),
+                    family=proj.capability('frameworks'), genre=proj.genre,
+                    chooser=fwk.llm_chooser(episode.get('arc_slot')))
+                episode['framework_block'] = fwk.render_framework_block(
+                    fwk.REGISTRY[fw_id], episode.get('target_duration_minutes', 30))
+                logger.info('Framework %s (%s)', fw_id, fw_reason)
+            except Exception as e:
+                logger.warning('Framework selection skipped: %s', e)
+        prompt = sc.build_cards_prompt(episode, continuity)
+        feedback = ''
+        for attempt in (1, 2):
+            raw = self.complete_text(sc.CARDS_SYSTEM, prompt + feedback, max_tokens=4000)
+            cards, problems = sc.parse_cards(raw)
+            if not problems:
+                problems = sc.validate_cards(cards, cast_names)
+            if not problems:
+                scenes = sc.cards_to_scenes(cards, episode.get('target_duration_minutes', 30) * 60)
+                episode['scenes'] = scenes
+                episode.setdefault('metadata', {})['outline_mode'] = 'cards'
+                if fw_id:
+                    episode['metadata']['framework'] = fw_id
+                    episode.pop('framework_block', None)
+                    from story_os import frameworks as fwk
+                    fwk.record(episode['project_id'], episode['episode_id'],
+                               int(episode.get('episode_number') or 0), fw_id, fw_reason)
+                self._save_episode(episode)
+                logger.info('Scene cards accepted on attempt %s: %s scenes', attempt, len(scenes))
+                return scenes
+            logger.warning('Scene cards attempt %s rejected: %s', attempt, problems[:6])
+            feedback = ('\n\nYOUR PREVIOUS ANSWER WAS REJECTED. Fix these problems '
+                        'and return the full JSON again:\n- ' + '\n- '.join(problems[:12]))
+        return []
+
     async def _generate_scene_outline(self, episode: Dict[str, Any], beat: Dict[str, Any],
                                     scene_number: int, total_scenes: int,
                                     reference_text: str, character_info: str,
@@ -1006,7 +1211,7 @@ Format each character as a detailed profile.
             
             # Create prompt for scene generation
             prompt = f"""
-            Create a detailed scene outline for a Star Trek-style podcast episode.
+            {legacy('outline_header')}
             
             EPISODE INFORMATION:
             Title: {episode.get('title')}
@@ -1039,33 +1244,10 @@ Format each character as a detailed profile.
             Target scene length: {scene_duration//60} minutes {scene_duration%60} seconds.
             """
             
-            # Use OpenRouter with Claude Opus 4.5 if available, otherwise fallback to OpenAI
-            if self.using_openrouter:
-                response = await self.async_openrouter_client.chat.completions.create(
-                    model="anthropic/claude-opus-4.5",
-                    messages=[
-                        {"role": "system", "content": "You are an expert screenwriter specializing in science fiction and Star Trek."},
-                        {"role": "user", "content": prompt}
-                    ],
-                    temperature=0.7,
-                    max_tokens=1000
-                )
-            else:
-                if self.async_client is None:
-                    logger.error("Scene outline: set OPENAI_API_KEY or OPENROUTER_API_KEY")
-                    return {}
-                response = await self.async_client.chat.completions.create(
-                    model="gpt-4o",
-                    messages=[
-                        {"role": "system", "content": "You are an expert screenwriter specializing in science fiction and Star Trek."},
-                        {"role": "user", "content": prompt}
-                    ],
-                    temperature=0.7,
-                    max_tokens=1000
-                )
-            
-            # Extract scene content
-            scene_content = response.choices[0].message.content
+            scene_content = await asyncio.to_thread(
+                self._llm, 'planner',
+                legacy('outline_system'),
+                prompt, max_tokens=1000, temperature=0.7)
             
             # Parse scene into structured format
             scene = self._parse_scene(scene_content)
@@ -1185,12 +1367,48 @@ Format each character as a detailed profile.
             total_scenes = len(episode.get("scenes", []))
             logger.info(f"Generating script for {total_scenes} scenes...")
             
-            for i, scene in enumerate(episode.get("scenes", []), 1):
+            all_scenes = episode.get("scenes", [])
+            drafts_dir = self.episodes_dir / episode_id / 'drafts' / 'scenes'
+            prev_key = ''
+            for i, scene in enumerate(all_scenes, 1):
                 logger.info(f"Generating script for scene {i}/{total_scenes}: {scene.get('beat', 'Unknown beat')}")
-                # Generate script for this scene
+                # AUTO-001 per-scene resume (projects): reuse a draft only if
+                # its card and the previous scene's text are unchanged.
+                draft_key = None
+                if episode.get('project_id'):
+                    import hashlib
+                    draft_key = hashlib.sha256(json.dumps(
+                        [scene.get('card') or scene.get('plot'), prev_key, extra_preamble],
+                        sort_keys=True, default=str).encode()).hexdigest()
+                    dp = drafts_dir / f'{i:02d}.json'
+                    if dp.exists():
+                        try:
+                            d = json.loads(dp.read_text(encoding='utf-8'))
+                            if d.get('key') == draft_key and d['scene'].get('lines'):
+                                script["scenes"].append(d['scene'])
+                                prev_key = hashlib.sha256(json.dumps(
+                                    d['scene'], sort_keys=True).encode()).hexdigest()
+                                logger.info('Reused scene %s draft', i)
+                                continue
+                        except (OSError, json.JSONDecodeError, KeyError):
+                            pass
+                # Generate script for this scene (sequential: sees previous scene)
                 scene_script = self._generate_scene_script(
-                    episode, scene, extra_preamble=extra_preamble)
+                    episode, scene, extra_preamble=extra_preamble,
+                    previous_scene_script=(script["scenes"][-1] if script["scenes"] else None),
+                    next_scene=(all_scenes[i] if i < len(all_scenes) else None),
+                )
                 script["scenes"].append(scene_script)
+                if draft_key and scene_script.get('lines'):
+                    import hashlib
+                    from script_line_ids import ensure_script_line_ids as _ids
+                    _ids({'scenes': [scene_script]})
+                    drafts_dir.mkdir(parents=True, exist_ok=True)
+                    (drafts_dir / f'{i:02d}.json').write_text(json.dumps(
+                        {'key': draft_key, 'scene': scene_script}, ensure_ascii=False),
+                        encoding='utf-8')
+                    prev_key = hashlib.sha256(json.dumps(
+                        scene_script, sort_keys=True).encode()).hexdigest()
                 logger.info(f"Completed scene {i}/{total_scenes}")
             
             ensure_script_line_ids(script)
@@ -1216,6 +1434,20 @@ Format each character as a detailed profile.
             logger.info("Saving script to file...")
             self._save_script(episode_id, script)
             
+            if episode.get('project_id'):
+                # Projects never use the legacy keyword extractor / global
+                # Mem0; their continuity is the canon ledger (CANON-002).
+                if not getattr(self, 'defer_canon', False):
+                    self._extract_canon(episode, script)
+                try:
+                    from story_os.roadmap import mark_episode
+                    mark_episode(episode['project_id'], int(episode.get('season_number') or 1),
+                                 int(episode.get('episode_number') or 1), 'written')
+                except Exception as e:
+                    logger.warning('Roadmap status not updated: %s', e)
+                logger.info(f"Script generation completed for episode: {episode.get('title')}")
+                return script
+
             # Auto-extract memories for continuity (optional - only if episode has script)
             try:
                 logger.info("Extracting memories from episode for continuity...")
@@ -1248,6 +1480,8 @@ Format each character as a detailed profile.
         episode: Dict[str, Any],
         scene: Dict[str, Any],
         extra_preamble: str = '',
+        previous_scene_script: Optional[Dict[str, Any]] = None,
+        next_scene: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Generate detailed script for a scene.
 
@@ -1259,8 +1493,15 @@ Format each character as a detailed profile.
         Returns:
             Dictionary with scene script
         """
+        ctx = self._project_context(episode)
+        if ctx is not None:
+            return self._generate_project_scene_script(
+                episode, scene, ctx, extra_preamble=extra_preamble,
+                previous_scene_script=previous_scene_script,
+                next_scene=next_scene)
+
         logger.info(f"Preparing to generate script for scene: {scene.get('beat', 'Unknown beat')}")
-        
+
         # Get character information
         character_info = ""
         character_contexts = []
@@ -1336,9 +1577,17 @@ Format each character as a detailed profile.
         if story_os_block:
             preamble_parts.append(
                 'STORY OS (constraints and continuity):\n' + story_os_block)
+        if scene.get('card'):
+            from story_os.scene_cards import render_card_block
+            preamble_parts.append(
+                render_card_block(scene, previous_scene_script, next_scene))
+            words = int((scene.get('duration_seconds') or 0) * 2.4)
+            if words > 0:
+                preamble_parts.append(
+                    f'Length: about {words} spoken words for this scene.')
         preamble = '\n\n'.join(p for p in preamble_parts if p).strip()
         prompt = (
-            f"Generate a detailed script for a Star Trek audio drama scene.\n\n"
+            legacy('script_header') + "\n\n"
         )
         if preamble:
             prompt += preamble + "\n\n"
@@ -1356,49 +1605,15 @@ Format each character as a detailed profile.
         try:
             # Generate scene content
             logger.info("Sending request to AI model...")
-            # Use OpenRouter with Claude Opus 4.5 if available, otherwise fallback to OpenAI
-            if self.using_openrouter:
-                response = self.openrouter_client.chat.completions.create(
-                    model="anthropic/claude-opus-4.5",
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": self.knowledge.build_system_prompt(
-                                "You are an expert screenwriter for audio dramas."
-                            ),
-                        },
-                        {"role": "user", "content": prompt}
-                    ],
-                    temperature=0.7,
-                    max_tokens=2000
-                )
-            else:
-                if self.client is None:
-                    logger.error("Scene script: set OPENAI_API_KEY or OPENROUTER_API_KEY")
-                    return {
-                        "scene_number": scene.get("scene_number"),
-                        "beat": scene.get("beat"),
-                        "setting": scene.get("setting"),
-                        "lines": scene.get("lines", []),
-                    }
-                response = self.client.chat.completions.create(
-                    model="gpt-4o",
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": self.knowledge.build_system_prompt(
-                                "You are an expert screenwriter for audio dramas."
-                            ),
-                        },
-                        {"role": "user", "content": prompt}
-                    ],
-                    temperature=0.7,
-                    max_tokens=2000
-                )
-            
+            new_content = self._llm(
+                'writer',
+                self.knowledge.build_system_prompt(
+                    "You are an expert screenwriter for audio dramas."
+                ),
+                prompt, max_tokens=2000, temperature=0.7)
+
             # Parse the generated content
             logger.info("Parsing generated content...")
-            new_content = response.choices[0].message.content
             new_lines = self._parse_script_lines(new_content)
             
             # Create scene script
@@ -1409,7 +1624,9 @@ Format each character as a detailed profile.
                 "setting": scene.get('setting'),
                 "lines": new_lines
             }
-            
+            if scene.get('card'):
+                scene_script['card'] = scene['card']
+
             logger.info(f"Successfully generated script for scene: {scene.get('beat', 'Unknown beat')}")
             return scene_script
             
@@ -1422,6 +1639,112 @@ Format each character as a detailed profile.
                 "lines": []
             }
     
+    def _generate_project_scene_script(
+        self,
+        episode: Dict[str, Any],
+        scene: Dict[str, Any],
+        ctx,
+        extra_preamble: str = '',
+        previous_scene_script: Optional[Dict[str, Any]] = None,
+        next_scene: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Scene script for a project episode: format-driven, no global bible/RAG."""
+        project, fmt, identity = ctx
+        from story_os.scene_cards import render_card_block
+        from audio_timeline import CUE_GUIDE
+        cast_lines = []
+        for c in episode.get('characters') or []:
+            bits = [b for b in (c.get('role'), c.get('personality'),
+                                c.get('voice_description')) if b]
+            cast_lines.append(f"- {c.get('name')}: " + '; '.join(bits))
+        total = len(episode.get('scenes') or []) or 1
+        words = int((scene.get('duration_seconds') or 0) * 2.4)
+        parts = []
+        if (extra_preamble or '').strip():
+            parts.append(extra_preamble.strip())
+        if scene.get('segment'):
+            from story_os.segment_cards import render_segment_block
+            from story_os import claims as cl
+            parts.append(render_segment_block(scene, previous_scene_script, next_scene))
+            store = cl.ClaimStore(project.project_id).all()
+            ids = [i for i in scene['segment'].get('claim_ids') or [] if i in store]
+            parts.append(cl.render_claims_block([store[i] for i in ids]))
+            parts.append('The hosts are fictional AI personas: they never claim to be real '
+                         'people, never invent quotations, and say plainly when something is '
+                         'uncertain or disputed.')
+        elif scene.get('card'):
+            parts.append(render_card_block(scene, previous_scene_script, next_scene))
+            from story_os.flags import feature_enabled
+            if feature_enabled('USE_CHARACTER_BRIEFS', default=True):   # EXP-ABLATE arm A turns off
+                try:
+                    from story_os.characters import load_profiles, render_character_briefs
+                    from story_os.canon_store import CanonStore
+                    briefs = render_character_briefs(
+                        scene['card'], load_profiles(project.project_id),
+                        CanonStore.for_episode(episode))
+                    if briefs:
+                        parts.append(briefs)
+                except Exception as e:
+                    logger.warning('Character briefs skipped: %s', e)
+        else:
+            parts.append(f"Scene plan: {scene.get('plot', '')}")
+        parts.append(
+            f"Show: {episode.get('format_brief', '')}\n"
+            f"Episode {episode.get('episode_number')}: {episode.get('title')}\n"
+            f"Premise: {episode.get('theme', '')}\n"
+            f"This is scene {scene.get('scene_number')} of {total}. "
+            f"Setting: {scene.get('setting', '')}\n\n"
+            "Cast:\n" + '\n'.join(cast_lines))
+        if scene.get('scene_number') == 1:
+            parts.append('This is the opening scene: orient the listener fast, '
+                         'by sound and dialogue, and hook them in the first '
+                         'lines.')
+        if next_scene is None and total > 1:
+            parts.append('This is the final scene: land the ending clearly.')
+        parts.append(
+            'FORMAT (strict, this is parsed by a program):\n'
+            '- Spoken lines as: NAME: line   (NAME in capitals, one paragraph each)\n'
+            '- NARRATOR: line   only for brief audio-only orientation, at most '
+            'two narrator lines per scene\n'
+            + CUE_GUIDE + '\n'
+            '- No headings, no markdown, no camera or visual directions, no '
+            'acting notes inside lines.\n'
+            '- Only cast members speak.'
+            + (f'\nLength: about {words} spoken words.' if words > 0 else ''))
+        try:
+            from story_os.references import style_directives
+            directives = style_directives(project.project_id, episode.get('episode_id'))
+            if directives:
+                parts.append('STYLE DIRECTIVES:\n- ' + '\n- '.join(directives))
+        except Exception as e:
+            logger.warning('Style directives skipped: %s', e)
+        prompt = (f"Write the {fmt.script_noun} below for {fmt.genre_phrase}.\n\n"
+                  + '\n\n'.join(p for p in parts if p))
+        system = f"You are {fmt.writer_persona}."
+        if identity is not None and identity.dialogue_rules:
+            system += ' House dialogue rules: ' + ' '.join(
+                f'({i}) {r}' for i, r in enumerate(identity.dialogue_rules, 1))
+        scene_script = {
+            "scene_number": scene.get('scene_number'),
+            "beat": scene.get('beat'),
+            "setting": scene.get('setting'),
+            "lines": [],
+        }
+        try:
+            content = self._llm('writer', system, prompt,
+                                max_tokens=max(600, min(4000, words * 3)),
+                                temperature=0.8)
+            scene_script["lines"] = self._parse_script_lines(content)
+            from story_os.claims import strip_markers
+            scene_script["lines"] = [strip_markers(l) for l in scene_script["lines"]]
+            scene_script["lines"] = fix_speech_in_cues(
+                scene_script["lines"], [c.get('name', '') for c in episode.get('characters') or []])
+        except Exception as e:
+            logger.error("Error generating project scene script: %s", e)
+        if scene.get('card'):
+            scene_script['card'] = scene['card']
+        return scene_script
+
     def _parse_script_lines(self, script_content: str) -> List[Dict[str, Any]]:
         """Parse script content into structured lines.
 
@@ -1433,7 +1756,7 @@ Format each character as a detailed profile.
                **CAPTAIN OKONKWO (V.O.)**
                *(measured, formal)*
 
-               Captain's log, stardate 865471.3. ...
+               Log entry, day four. ...
 
            Speaker headers are ``**NAME**`` on their own line, optionally
            with a trailing parenthetical like ``(V.O.)`` / ``(CONT'D)``.
@@ -1680,6 +2003,8 @@ Format each character as a detailed profile.
                     "episode_id": episode.get("episode_id"),
                     "title": episode.get("title"),
                     "series": episode.get("series"),
+                    "project_id": episode.get("project_id"),
+                    "season_number": episode.get("season_number"),
                     "episode_number": episode.get("episode_number"),
                     "status": episode.get("status", "draft"),
                     "created_at": episode.get("created_at"),

@@ -2,7 +2,7 @@
 """
 CLI Entrypoint for the Stardock Podium AI System.
 
-This module serves as the main command-line interface for the Star Trek-style podcast
+This module serves as the main command-line interface for the AI podcast studio
 generation system. It provides commands for:
 - Book ingestion and analysis
 - Episode generation and management
@@ -25,12 +25,17 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Setup logging
+# Setup logging (UTF-8 file; a cp1252 console replaces what it cannot show)
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(errors='replace')
+    except (AttributeError, ValueError):
+        pass
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler("stardock_podium.log"),
+        logging.FileHandler("stardock_podium.log", encoding="utf-8"),
         logging.StreamHandler(sys.stdout)
     ]
 )
@@ -1007,6 +1012,718 @@ def cmd_get_continuity(args):
     
     return True
 
+# ------------------------------------------------- projects (GEN-001) ----
+
+_MODE_CHOICES = ['serialized_fiction', 'episodic_fiction', 'anthology',
+                 'standalone_drama', 'documentary', 'educational',
+                 'conversational']
+
+
+@register_command(
+    name="create-podcast",
+    help_text='Create an original podcast project from one sentence '
+              '(optionally produce episode 1 with --produce)',
+    arguments=[
+        {'name': 'idea', **STR_ARG, 'help': 'One-sentence idea'},
+        {'name': '--mode', **STR_ARG, 'required': False,
+         'choices': _MODE_CHOICES, 'help': 'Override the proposed mode'},
+        {'name': '--title', **STR_ARG, 'required': False, 'help': 'Show title'},
+        {'name': '--minutes', **INT_ARG, 'required': False,
+         'help': 'Episode length in minutes'},
+        {'name': '--produce', **BOOL_ARG,
+         'help': 'Also produce episode 1 (script + audio)'},
+        {'name': '--no-audio', **BOOL_ARG, 'help': 'With --produce: script only'},
+        {'name': '--overwrite', **BOOL_ARG,
+         'help': 'Replace a project with the same id'},
+    ]
+)
+def cmd_create_podcast(args):
+    from story_os.produce import create_podcast, produce_episode
+    config, identity, pdir = create_podcast(
+        args.idea, mode=args.mode, title=args.title, minutes=args.minutes,
+        overwrite=args.overwrite)
+    print(f"\nProject: {config.title}  (id: {config.project_id})")
+    print(f"Mode: {config.mode} [{config.mode_source}] - {config.mode_rationale}")
+    print(f"Genre: {config.genre}   Minutes/episode: {config.episode_minutes}")
+    print(f"Logline: {identity.logline}")
+    print("Cast:")
+    for m in identity.cast:
+        print(f"  - {m.name} ({m.role}) voice={m.kokoro_voice}")
+    theme = identity.__dict__.get('_theme_status', {})
+    print(f"Intro: {identity.tagline!r}")
+    print(f"Theme music: {theme.get('status')}"
+          + (f" - {theme.get('reason', '')[:160]}" if theme.get('reason') else ''))
+    print(f"Files: {pdir}")
+    if not args.produce:
+        print(f"\nNext: python main.py produce-episode {config.project_id}")
+        return True
+    report = produce_episode(config.project_id, audio=not args.no_audio)
+    print(json.dumps(report, indent=2))
+    return True
+
+
+@register_command(
+    name="produce-episode",
+    help_text='Produce the next episode of a project: cards, script, audio',
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--theme', **STR_ARG, 'required': False,
+         'help': "This episode's premise (default: the project idea)"},
+        {'name': '--minutes', **INT_ARG, 'required': False,
+         'help': 'Override episode length'},
+        {'name': '--no-audio', **BOOL_ARG, 'help': 'Script only'},
+        {'name': '--resume', **STR_ARG, 'required': False,
+         'help': 'Episode id to resume (finished stages are skipped)'},
+        {'name': '--force', **STR_ARG, 'required': False,
+         'choices': ['cast', 'outline', 'script', 'edit', 'lint', 'extract', 'audio'],
+         'help': 'Re-run this stage and everything after it'},
+    ]
+)
+def cmd_produce_episode(args):
+    from story_os.produce import produce_episode
+    report = produce_episode(args.project_id, theme=args.theme,
+                             minutes=args.minutes, audio=not args.no_audio,
+                             episode_id=args.resume, force=args.force)
+    print(json.dumps(report, indent=2))
+    return True
+
+
+@register_command(
+    name="write-and-render",
+    help_text='Resume a project episode: rewrite script from its scene cards, then render audio',
+    arguments=[
+        {'name': 'episode_id', **STR_ARG, 'help': 'Episode id'},
+        {'name': '--no-audio', **BOOL_ARG, 'help': 'Script only'},
+    ]
+)
+def cmd_write_and_render(args):
+    from story_structure import get_episode
+    from story_os.produce import produce_episode
+    ep = get_episode(args.episode_id)
+    if not ep or not ep.get('project_id'):
+        logger.error('Not a project episode: %s', args.episode_id)
+        return False
+    report = produce_episode(ep['project_id'], episode_id=args.episode_id,
+                             audio=not args.no_audio, force='script')
+    print(json.dumps(report, indent=2))
+    return True
+
+
+@register_command(
+    name="voice-catalog",
+    help_text='List the voice catalog (presets, designed voices, samples) and who uses each',
+    arguments=[
+        {'name': '--refresh', **BOOL_ARG, 'help': 'Rescan presets, samples and registry'},
+        {'name': '--source', **STR_ARG, 'required': False,
+         'choices': ['preset', 'designed', 'sample', 'legacy_elevenlabs'],
+         'help': 'Only this source'},
+    ]
+)
+def cmd_voice_catalog(args):
+    import voice_catalog as vcat
+    cat = vcat.refresh_catalog() if args.refresh else vcat.load_catalog()
+    rows = sorted(cat['voices'].values(), key=lambda v: (v['source'], v['voice_id']))
+    for v in rows:
+        if args.source and v['source'] != args.source:
+            continue
+        users = ', '.join(f"{u['project_id']}/{u['character']}" for u in v.get('used_by', []))
+        flag = 'cast' if v.get('auto_cast') else 'private'
+        print(f"{v['voice_id']:42} {v['source']:17} {v.get('gender', ''):7} "
+              f"{v.get('accent', ''):8} {flag:7} {users}")
+    counts = {}
+    for v in rows:
+        counts[v['source']] = counts.get(v['source'], 0) + 1
+    print()
+    print(f"{len(rows)} voices: {counts}  ({vcat.catalog_path()})")
+    return True
+
+
+@register_command(
+    name="design-voice",
+    help_text='Design a new Kokoro voice by blending presets, e.g. --recipe af_bella:0.6,af_sarah:0.4',
+    arguments=[
+        {'name': 'name', **STR_ARG, 'help': 'Voice name'},
+        {'name': '--recipe', **STR_ARG, 'help': 'preset:weight,preset:weight'},
+        {'name': '--traits', **STR_ARG, 'required': False, 'help': 'comma-separated'},
+        {'name': '--audition', **STR_ARG, 'required': False,
+         'help': 'Also render this line to voices/designed/<id>_audition.wav'},
+    ]
+)
+def cmd_design_voice(args):
+    import voice_catalog as vcat
+    recipe = {}
+    for part in (args.recipe or '').split(','):
+        if ':' in part:
+            k, w = part.split(':', 1)
+            recipe[k.strip()] = float(w)
+    cat = vcat.load_catalog()
+    entry = vcat.design_voice(cat, args.name, recipe,
+                              traits=[t.strip() for t in (args.traits or '').split(',') if t.strip()] or None)
+    vcat.save_catalog(cat)
+    print(json.dumps(entry, indent=2))
+    if args.audition:
+        out = vcat.designed_dir() / f"{entry['voice_id'].split(':', 1)[1]}_audition.wav"
+        vcat.audition(entry, args.audition, out)
+        print(f'Audition: {out}')
+    return True
+
+
+@register_command(
+    name="audition-voice",
+    help_text='Render a test line with any catalog voice',
+    arguments=[
+        {'name': 'voice_id', **STR_ARG, 'help': 'e.g. kokoro:bm_fable or design:...'},
+        {'name': '--text', **STR_ARG, 'default': 'This is how I sound, telling you a story tonight.'},
+        {'name': '--out', **STR_ARG, 'required': False, 'help': 'Output wav'},
+    ]
+)
+def cmd_audition_voice(args):
+    import voice_catalog as vcat
+    cat = vcat.load_catalog()
+    entry = cat['voices'].get(args.voice_id)
+    if not entry or entry.get('engine') != 'kokoro':
+        logger.error('Not a Kokoro catalog voice: %s', args.voice_id)
+        return False
+    out = Path(args.out or (vcat.designed_dir() / f"audition_{args.voice_id.replace(':', '_')}.wav"))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    vcat.audition(entry, args.text, out)
+    print(f'Audition: {out}')
+    return True
+
+
+@register_command(
+    name="make-intro",
+    help_text="Create a project's theme music (ElevenLabs) and render its intro for one episode",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--prompt', **STR_ARG, 'required': False, 'help': 'Override the music brief'},
+        {'name': '--regenerate', **BOOL_ARG, 'help': 'Replace existing theme files'},
+        {'name': '--intro-file', **STR_ARG, 'required': False,
+         'help': 'Use your own track (e.g. made on Suno) instead of generating'},
+        {'name': '--outro-file', **STR_ARG, 'required': False,
+         'help': 'Optional separate outro track (default: last 12 s of intro file)'},
+        {'name': '--provider', **STR_ARG, 'default': 'Suno (web)',
+         'help': 'Where the imported track came from'},
+        {'name': '--commercial', **BOOL_ARG,
+         'help': 'You hold commercial rights to the imported track'},
+    ]
+)
+def cmd_make_intro(args):
+    from story_os.music import import_show_theme, make_show_theme
+    from story_os import projects
+    if args.intro_file:
+        res = import_show_theme(args.project_id, args.intro_file, args.outro_file,
+                                provider=args.provider, commercial_ok=args.commercial)
+    else:
+        res = make_show_theme(args.project_id, prompt=args.prompt,
+                              regenerate=args.regenerate)
+    fmt = projects.load_format(args.project_id)
+    print(json.dumps(res, indent=2))
+    print(f"Spoken intro template: {fmt.intro_template}")
+    print(f"Spoken outro template: {fmt.outro_template}")
+    return res.get('status') in ('created', 'exists', 'unavailable', 'imported')
+
+
+@register_command(
+    name="recast-project",
+    help_text="Re-cast a project's voices from the catalog (may design new voices)",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--no-llm', **BOOL_ARG, 'help': 'Rule-based casting only'},
+    ]
+)
+def cmd_recast_project(args):
+    from story_os import projects
+    identity = projects.load_identity(args.project_id)
+    voices = projects.cast_voices(args.project_id, identity, use_llm=not args.no_llm)
+    projects.atomic_write_json(projects.voices_path(args.project_id), voices)
+    projects.atomic_write_json(projects.project_dir(args.project_id) / 'bible.json',
+                               identity.model_dump())
+    for k, v in voices['characters'].items():
+        print(f"{k:20} {v.get('voice_id', ''):40} {v['kokoro_voice']}")
+    return True
+
+
+@register_command(
+    name="dialin-samples",
+    help_text="Render A/B excerpts of an episode (mix, pacing, phone voice, loudness, voices)",
+    arguments=[
+        {'name': 'episode_id', **STR_ARG, 'help': 'A rendered episode id'},
+        {'name': '--no-voices', **BOOL_ARG, 'help': 'Skip voice auditions'},
+    ]
+)
+def cmd_dialin_samples(args):
+    import audio_dialin
+    from story_structure import get_episode
+    ep = get_episode(args.episode_id) or {}
+    out = audio_dialin.make_samples(args.episode_id, project_id=ep.get('project_id'),
+                                    voices=not args.no_voices)
+    print(f'Samples: {out}  (see README.md there)')
+    return True
+
+
+@register_command(
+    name="sound-settings",
+    help_text="Show or change a project's sound settings (mix, pacing, phone voice, loudness, voice speed/swap)",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--mix', **STR_ARG, 'help': 'balanced | intimate | cinematic | dry'},
+        {'name': '--pacing', **STR_ARG, 'help': 'tight | natural | relaxed'},
+        {'name': '--phone', **STR_ARG, 'help': 'phone_light | phone | phone_old | radio'},
+        {'name': '--loudness', **FLOAT_ARG, 'help': 'Target LUFS, e.g. -16'},
+        {'name': '--speed', **STR_ARG, 'help': 'character=rate[,character=rate] (0.7-1.3)'},
+        {'name': '--voice', **STR_ARG, 'help': 'character=voice_id[,...] from voice-catalog'},
+    ]
+)
+def cmd_sound_settings(args):
+    import audio_dialin
+    cur = audio_dialin.save_settings(args.project_id, mix=args.mix, pacing=args.pacing,
+                                     phone_style=args.phone, loudness_lufs=args.loudness)
+    for pair in filter(None, (args.voice or '').split(',')):
+        ch, vid = pair.split('=', 1)
+        e = audio_dialin.set_voice(args.project_id, ch.strip(), vid.strip())
+        print(f"voice  {ch.strip():16} -> {e['voice_id']}")
+    for pair in filter(None, (args.speed or '').split(',')):
+        ch, rate = pair.split('=', 1)
+        e = audio_dialin.set_voice_speed(args.project_id, ch.strip(), float(rate))
+        print(f"speed  {ch.strip():16} -> {e.get('speed', 1.0)}")
+    print(json.dumps(cur, indent=2))
+    print('Re-render with: python main.py write-and-render <episode_id>  (cached lines are reused)')
+    return True
+
+
+@register_command(
+    name="approve-episode",
+    help_text="Promote a project episode's draft canon records to canon",
+    arguments=[{'name': 'episode_id', **STR_ARG, 'help': 'Episode id'},
+               {'name': '--no-replan', **BOOL_ARG, 'help': 'Do not revise the season plan'}]
+)
+def cmd_approve_episode(args):
+    from story_os.approval import approve
+    try:
+        res = approve(args.episode_id, replan=not getattr(args, 'no_replan', False))
+    except RuntimeError as e:
+        logger.error('%s', e)
+        return False
+    rp = res.get('replan')
+    if rp:
+        print(f"Replan: {rp.get('status')}")
+        for c in rp.get('changes', []):
+            print(f"  E{c['episode_number']} {c['field']}: {c['reason']} "
+                  f"({c.get('triggered_by_event_id')})")
+    if res.get('roadmap_version_before'):
+        print(f"(plan before this approval: v{res['roadmap_version_before']}; "
+              f"undo the plan change with restore-roadmap)")
+    print(f"Approved {args.episode_id}; canon now has "
+          f"{res['events']} events, {res['promises']} promises.")
+    return True
+
+
+@register_command(
+    name="unapprove-episode",
+    help_text="Put an approved episode's canon back to draft (to edit its script)",
+    arguments=[{'name': 'episode_id', **STR_ARG, 'help': 'Episode id'}]
+)
+def cmd_unapprove_episode(args):
+    from story_os.approval import unapprove
+    try:
+        res = unapprove(args.episode_id)
+    except RuntimeError as e:
+        logger.error('%s', e)
+        return False
+    print(f"{args.episode_id} is draft again; canon now has {res['events']} events. "
+          "Season-plan changes from its approval stay; see roadmap-show / restore-roadmap.")
+    return True
+
+
+@register_command(
+    name="replan-season",
+    help_text="Revise unwritten, unlocked season milestones to fit approved canon",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--season', **INT_ARG, 'default': 1, 'help': 'Season number'},
+    ]
+)
+def cmd_replan_season(args):
+    from story_os.roadmap import load_roadmap, replan_season
+    rm = load_roadmap(args.project_id, args.season)
+    if rm is None:
+        logger.error('No season %s roadmap for %s', args.season, args.project_id)
+        return False
+    done = [m.episode_number for m in rm.milestones if m.status == 'approved']
+    res = replan_season(args.project_id, args.season, max(done, default=0))
+    print(f"Replan: {res.get('status')} {res.get('reason') or ''}".rstrip())
+    for c in res.get('changes', []):
+        print(f"  E{c['episode_number']} {c['field']}: {c['reason']}")
+    for i in res.get('issues', []) or []:
+        print(f"  issue: {i}")
+    return True
+
+
+@register_command(
+    name="restore-roadmap",
+    help_text="Bring back an earlier version of a season plan",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': 'version', **INT_ARG, 'help': 'Plan version (roadmap-show lists the current one)'},
+        {'name': '--season', **INT_ARG, 'default': 1, 'help': 'Season number'},
+    ]
+)
+def cmd_restore_roadmap(args):
+    from story_os.roadmap import restore_roadmap
+    rm = restore_roadmap(args.project_id, args.season, args.version)
+    print(f"Restored v{args.version}; plan is now v{rm.version}.")
+    return True
+
+
+@register_command(
+    name="plan-episode",
+    help_text="Plan the next episode (premise, cast, scene cards) without writing it",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--theme', **STR_ARG, 'required': False, 'help': "This episode's premise"},
+        {'name': '--minutes', **INT_ARG, 'required': False, 'help': 'Override episode length'},
+    ]
+)
+def cmd_plan_episode(args):
+    from story_os.produce import produce_episode
+    r = produce_episode(args.project_id, theme=args.theme, minutes=args.minutes,
+                        stop_after='outline')
+    print(f"\n{r['episode_id']}: {r.get('title')}")
+    prem = (r['stages'].get('premises') or {}).get('chosen') or {}
+    if prem.get('logline'):
+        print(f"Premise: {prem['logline']}")
+    for c in r.get('cards', []):
+        if c.get('goal'):
+            print(f"  Scene {c['scene']} [{c.get('focus')}] {c['goal']}\n"
+                  f"      turn: {c.get('turn')} (outcome: {c.get('outcome')})")
+        else:
+            print(f"  Scene {c['scene']}: {c.get('plot')}")
+    print(f"\nWrite it: python main.py produce-episode {args.project_id} --resume {r['episode_id']}"
+          f"\nRedo the plan: python main.py produce-episode {args.project_id} --resume "
+          f"{r['episode_id']} --force outline")
+    return True
+
+
+@register_command(
+    name="project-settings",
+    help_text="Show or change project settings (auto-approve)",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--auto-approve', **STR_ARG, 'required': False, 'choices': ['on', 'off'],
+         'help': 'Approve canon automatically when every objective check passes'},
+    ]
+)
+def cmd_project_settings(args):
+    from story_os import projects
+    cfg = projects.load_project(args.project_id)
+    if args.auto_approve:
+        cfg.auto_approve = args.auto_approve == 'on'
+        projects.atomic_write_json(projects.project_dir(args.project_id) / 'project.json',
+                                   cfg.model_dump())
+    print(f"{cfg.title}: auto_approve={'on' if cfg.auto_approve else 'off'}, "
+          f"mode={cfg.mode}, minutes={cfg.episode_minutes}")
+    return True
+
+
+@register_command(
+    name="canon-show",
+    help_text='Show the canon ledger brief for a project episode (draft included)',
+    arguments=[{'name': 'episode_id', **STR_ARG, 'help': 'Episode id'}]
+)
+def cmd_canon_show(args):
+    from story_structure import get_episode
+    from story_os.canon_store import CanonStore
+    ep = get_episode(args.episode_id)
+    store = CanonStore.for_episode(ep or {})
+    if store is None:
+        logger.error('No canon ledger for %s', args.episode_id)
+        return False
+    for kind in ('events', 'state_changes', 'beliefs', 'relationships', 'promises'):
+        rows = store.query(kind, include_draft_episode=args.episode_id)
+        print()
+        print(f"== {kind} ({len(rows)})")
+        for r in rows[:40]:
+            body = (r.get('summary') or r.get('proposition') or r.get('statement')
+                    or f"{r.get('entity', r.get('a', ''))} "
+                       f"{r.get('attribute', r.get('dimension', ''))} -> "
+                       f"{r.get('after', r.get('direction', ''))}")
+            who = r.get('holder') or ''
+            print(f"  [{r['status']}] {who + ': ' if who else ''}{body}  <{r['evidence']['quote'][:60]}>")
+    return True
+
+
+@register_command(
+    name="plan-project-season",
+    help_text="Create a project's season plan (arc, slate or curriculum by mode)",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--season', **INT_ARG, 'default': 1, 'help': 'Season number'},
+        {'name': '--episodes', **INT_ARG, 'default': 6, 'help': 'Episode count'},
+        {'name': '--direction', **STR_ARG, 'required': False, 'help': 'Arc prompt'},
+    ]
+)
+def cmd_plan_project_season(args):
+    from story_os.roadmap import create_season
+    rm = create_season(args.project_id, args.season, args.episodes, args.direction)
+    if rm is None:
+        print('This mode has no season plan.')
+        return True
+    return cmd_roadmap_show(args)
+
+
+@register_command(
+    name="roadmap-show",
+    help_text="Print a project's season roadmap",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--season', **INT_ARG, 'default': 1, 'help': 'Season number'},
+    ]
+)
+def cmd_roadmap_show(args):
+    from story_os.roadmap import load_roadmap
+    rm = load_roadmap(args.project_id, args.season)
+    if rm is None:
+        print('No roadmap yet. Run plan-project-season.')
+        return False
+    print(f"{rm.title} [{rm.plan_type}] v{rm.version}: {rm.season_question}")
+    for c in rm.locked_commitments:
+        print(f"  LOCKED: {c}")
+    for m in rm.milestones:
+        print(f"  E{m.episode_number} [{m.commitment}/{m.status}/{m.structural_role}] "
+              f"{m.title}: {m.arc_beat[:110]}")
+    return True
+
+
+@register_command(
+    name="promise-audit",
+    help_text="Season promises still open; carry them to next season or drop them",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--carry', **STR_ARG, 'default': '', 'help': 'Comma list of promise ids to carry into next season'},
+        {'name': '--drop', **STR_ARG, 'default': '', 'help': 'Comma list of promise ids to abandon'},
+    ]
+)
+def cmd_promise_audit(args):
+    from story_os.roadmap import resolve_promise, season_promise_audit
+    for action in ('carry', 'drop'):
+        for pid in filter(None, (getattr(args, action) or '').split(',')):
+            resolve_promise(args.project_id, pid.strip(), action)
+            print(f'{action}: {pid.strip()}')
+    open_s = season_promise_audit(args.project_id)
+    print(f'{len(open_s)} season promise(s) open')
+    for p in open_s:
+        print(f"  [{p['promise_id']}] ({p['kind']}, planted {p.get('planted_in')}) {p['statement']}")
+    return True
+
+
+@register_command(
+    name="dedupe-promises",
+    help_text="Find open story questions recorded twice; --apply merges them into the earliest",
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': '--apply', 'action': 'store_true', 'help': 'Merge (default: dry run)'},
+    ]
+)
+def cmd_dedupe_promises(args):
+    from story_os.canon_store import CanonStore
+    from story_os import projects
+    from story_os.promise_dedup import dedupe_store
+    store = CanonStore(projects.project_dir(args.project_id))
+    pairs = dedupe_store(store, apply=args.apply)
+    for dup, keep in pairs:
+        print(f"{'merged' if args.apply else 'would merge'} [{dup['promise_id']}] "
+              f"{dup['statement']}\n    -> [{keep['promise_id']}] {keep['statement']}")
+    print(f"{len(pairs)} duplicate(s){'' if args.apply else ' (dry run; add --apply)'}")
+    return True
+
+
+@register_command(
+    name="lint-episode",
+    help_text='Audio-first script lint and originality metrics for a project episode',
+    arguments=[{'name': 'episode_id', **STR_ARG, 'help': 'Episode id'}]
+)
+def cmd_lint_episode(args):
+    from story_structure import get_episode
+    from story_os import originality, projects, writers_room
+    from story_os.canon_store import CanonStore
+    ep = get_episode(args.episode_id)
+    if not ep or not ep.get('script'):
+        logger.error('No script for %s', args.episode_id)
+        return False
+    cast = [c.get('name', '') for c in ep.get('characters') or []]
+    editorial = (projects.load_project(ep['project_id']).capability('editorial')
+                 if ep.get('project_id') else 'fiction')
+    for f in writers_room.lint(ep['script'], cast, editorial=editorial,
+                               store=CanonStore.for_episode(ep)):
+        print(f"[{f['severity']:7}] scene {f['scene']}: {f['rule']}: {f['message']}")
+    print(json.dumps(originality.metrics(ep['script'], cast), indent=2))
+    return True
+
+
+@register_command(
+    name="reference-add",
+    help_text='Add a reference to a project with explicit purposes and rights',
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': 'file_path', **FILE_ARG, 'help': 'txt / md / html / epub (pdf, docx if installed)'},
+        {'name': '--purpose', **STR_ARG, 'action': 'append', 'required': True,
+         'choices': ['writing_techniques', 'factual_research', 'world_building', 'adaptation'],
+         'help': 'Repeat for several purposes'},
+        {'name': '--rights', **STR_ARG, 'default': 'unspecified',
+         'choices': ['owned', 'licensed', 'public_domain', 'fair_reference', 'unspecified']},
+        {'name': '--holder', **STR_ARG, 'default': '', 'help': 'Rights holder'},
+        {'name': '--title', **STR_ARG, 'required': False},
+    ]
+)
+def cmd_reference_add(args):
+    from story_os import references as R
+    src = R.add_reference(args.file_path, args.project_id, args.purpose,
+                          rights=args.rights, holder=args.holder, title=args.title)
+    print(f"{src.source_id}  {src.title}  purposes={src.purposes}  rights={src.rights.status}")
+    return True
+
+
+@register_command(
+    name="reference-list",
+    help_text="List a project's references (including disabled ones)",
+    arguments=[{'name': 'project_id', **STR_ARG, 'help': 'Project id'}]
+)
+def cmd_reference_list(args):
+    from story_os import references as R
+    for s in R.list_sources(args.project_id, enabled_only=False):
+        state = 'on' if s.enabled else 'off'
+        print(f"{s.source_id}  [{state}]  {s.source_format:5} {s.title}  {s.purposes}  rights={s.rights.status}")
+    return True
+
+
+@register_command(
+    name="reference-bind",
+    help_text='Let a technique reference influence the writing (directives only)',
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': 'source_id', **STR_ARG, 'help': 'SRC-...'},
+        {'name': '--influence', **FLOAT_ARG, 'default': 0.5, 'help': '0..1'},
+        {'name': '--traits', **STR_ARG, 'default': 'pacing:1,atmosphere:1,tone:1',
+         'help': 'trait:weight,... (pacing, atmosphere, dialogue_density, tone, ...)'},
+    ]
+)
+def cmd_reference_bind(args):
+    from story_os import references as R
+    traits = {k.strip(): float(v) for k, v in (t.split(':') for t in args.traits.split(','))}
+    R.bind(args.project_id, args.source_id, args.influence, traits)
+    for d in R.style_directives(args.project_id):
+        print(' -', d)
+    return True
+
+
+@register_command(
+    name="reference-set",
+    help_text='Enable, disable, remove or purge a reference',
+    arguments=[
+        {'name': 'project_id', **STR_ARG, 'help': 'Project id'},
+        {'name': 'source_id', **STR_ARG, 'help': 'SRC-...'},
+        {'name': 'action', **STR_ARG, 'choices': ['enable', 'disable', 'remove', 'purge']},
+    ]
+)
+def cmd_reference_set(args):
+    from story_os import references as R
+    if args.action in ('enable', 'disable'):
+        R.set_enabled(args.project_id, args.source_id, args.action == 'enable')
+    elif args.action == 'remove':
+        R.remove(args.project_id, args.source_id)
+    else:
+        print(R.purge(args.project_id, args.source_id))
+    return True
+
+
+@register_command(
+    name="claims-list",
+    help_text="List a project's research claims with support level",
+    arguments=[{'name': 'project_id', **STR_ARG, 'help': 'Project id'}]
+)
+def cmd_claims_list(args):
+    from story_os.claims import ClaimStore
+    for c in ClaimStore(args.project_id).all().values():
+        cites = '; '.join(f"{x.source_id} {x.locator}" for x in c.citations)
+        print(f"{c.claim_id} [{c.support}] {c.text}  ({cites})"
+              + (f"  conflicts: {c.conflicts_with}" if c.conflicts_with else ''))
+    return True
+
+
+@register_command(
+    name="migrate-shows",
+    help_text='Move legacy shows into the v5 show store (backup + manifest; --dry-run first)',
+    arguments=[
+        {'name': '--dry-run', **BOOL_ARG, 'help': 'Print the plan, write nothing'},
+        {'name': '--rollback', **STR_ARG, 'required': False, 'help': 'Manifest to undo'},
+    ]
+)
+def cmd_migrate_shows(args):
+    from story_os import migrate
+    if args.rollback:
+        print(migrate.rollback(args.rollback))
+        return True
+    res = migrate.run(dry_run=args.dry_run)
+    for a in res['actions']:
+        print(f"  {a['op']:18} {a.get('show_id', '')} {a.get('path', '')} {a.get('series', '') or ''}")
+    print(res['status'], res.get('manifest', ''))
+    return True
+
+
+@register_command(
+    name="rights-report",
+    help_text='Show what blocks an episode from being published (PUB-003)',
+    arguments=[{'name': 'episode_id', **STR_ARG, 'help': 'Episode id'}]
+)
+def cmd_rights_report(args):
+    from publish.rights import build_rights_report
+    rep = build_rights_report(args.episode_id)
+    print(json.dumps(rep, indent=2))
+    return True
+
+
+@register_command(
+    name="publish",
+    help_text='Build transcript/chapters/cover/feed; dry run unless --live',
+    arguments=[
+        {'name': 'episode_id', **STR_ARG, 'help': 'Episode id'},
+        {'name': '--live', **BOOL_ARG, 'help': 'Really publish (needs the rights gate to pass)'},
+        {'name': '--i-authorise-publication', **BOOL_ARG, 'dest': 'authorise',
+         'help': 'Required together with --live'},
+    ]
+)
+def cmd_publish(args):
+    from publish.hosts import publish_episode
+    res = publish_episode(args.episode_id, live=args.live, authorise=args.authorise)
+    dr = res.get('dry_run', {})
+    print(f"Feed: {dr.get('feed')}  items: {dr.get('items')}")
+    print('Would upload:')
+    for r in dr.get('requests', [])[-3:]:
+        print('  ', r['url'])
+    print('Rights gate:', 'PASS' if res['rights']['publishable'] else 'BLOCKED')
+    for b in res['rights']['blocking']:
+        print('  -', b)
+    for step in dr.get('manual_steps', []):
+        print('*', step)
+    return True
+
+
+@register_command(
+    name="list-projects",
+    help_text='List podcast projects created with create-podcast',
+    arguments=[]
+)
+def cmd_list_projects(args):
+    from story_os.projects import list_projects
+    items = list_projects()
+    if not items:
+        print('No projects yet. Try: python main.py create-podcast "<idea>"')
+    for p in items:
+        print(f"{p.project_id:32} {p.mode:20} {p.episode_minutes:>3} min  {p.title}")
+    return True
+
+
 def main():
     """Main entry point for the CLI."""
     # Create required directories
@@ -1014,7 +1731,7 @@ def main():
     
     # Set up the argument parser
     parser = argparse.ArgumentParser(
-        description='Stardock Podium - AI Star Trek podcast generator',
+        description='Stardock Podium - AI podcast studio',
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     

@@ -1,0 +1,423 @@
+{
+  "runs": [
+    {
+      "arm": "A",
+      "slot": 3,
+      "episode_id": "ep_9d349f47",
+      "dir": "experiments/ablation/2026-11-27/episodes/A3_ep_9d349f47",
+      "lint": {
+        "error": 0,
+        "warning": 1,
+        "info": 1
+      },
+      "lint_rules": [
+        "tongue_twister"
+      ],
+      "originality": {
+        "distinct_2": 0.943,
+        "self_repeat_4gram": 0.002,
+        "slop_per_1k_words": 0.0,
+        "cross_episode_jaccard": 0.0,
+        "flags": []
+      },
+      "premise": null,
+      "words": 628,
+      "usage": {
+        "anthropic/claude-opus-5.5": {
+          "calls": 6,
+          "prompt_tokens": 14540,
+          "completion_tokens": 11732
+        }
+      },
+      "usage_note": "derived from cumulative report usage",
+      "cost": 0.366,
+      "voice_attribution": 60.0
+    },
+    {
+      "arm": "B",
+      "slot": 3,
+      "episode_id": "ep_9e4f7bee",
+      "dir": "experiments/ablation/2026-11-27/episodes/B3_ep_9e4f7bee",
+      "lint": {
+        "error": 0,
+        "warning": 0,
+        "info": 2
+      },
+      "lint_rules": [],
+      "originality": {
+        "distinct_2": 0.903,
+        "self_repeat_4gram": 0.005,
+        "slop_per_1k_words": 0.0,
+        "cross_episode_jaccard": 0.0,
+        "flags": []
+      },
+      "premise": null,
+      "words": 594,
+      "usage": {
+        "anthropic/claude-opus-5.5": {
+          "calls": 6,
+          "prompt_tokens": 18633,
+          "completion_tokens": 12396
+        }
+      },
+      "usage_note": "derived from cumulative report usage",
+      "cost": 0.403,
+      "voice_attribution": 86.7
+    },
+    {
+      "arm": "C",
+      "slot": 3,
+      "episode_id": "ep_1d8c6c76",
+      "dir": "experiments/ablation/2026-11-27/episodes/C3_ep_1d8c6c76",
+      "lint": {
+        "error": 0,
+        "warning": 0,
+        "info": 4
+      },
+      "lint_rules": [],
+      "originality": {
+        "distinct_2": 0.912,
+        "self_repeat_4gram": 0.003,
+        "slop_per_1k_words": 0.0,
+        "cross_episode_jaccard": 0.0,
+        "flags": []
+      },
+      "premise": "Owen rigs a scanner to isolate the static beneath the caller's line and discovers a 2041 municipal frequency counting down the station's demolition. Meanwhile the storm-fed hum calls out 'Dell' to Della and 'Margaret' to the woman on line two. Certain the future is fixed, Owen asks Della between songs to leave with him at dawn. Her joke stings. In the final seconds, the demolition broadcast reads out the name of the crew foreman who will bring the tower down: Owen Pike.",
+      "words": 598,
+      "usage": {
+        "anthropic/claude-opus-5.5": {
+          "calls": 8,
+          "prompt_tokens": 22192,
+          "completion_tokens": 14635
+        },
+        "anthropic/claude-sonnet-5.5": {
+          "calls": 7,
+          "prompt_tokens": 9210,
+          "completion_tokens": 8259
+        },
+        "openai/gpt-4.1": {
+          "calls": 6,
+          "prompt_tokens": 2902,
+          "completion_tokens": 754
+        }
+      },
+      "usage_note": "derived from cumulative report usage",
+      "cost": 0.64,
+      "voice_attribution": 76.7
+    },
+    {
+      "arm": "A",
+      "slot": 4,
+      "episode_id": "ep_11e7f7ec",
+      "dir": "experiments/ablation/2026-11-27/episodes/A4_ep_11e7f7ec",
+      "lint": {
+        "error": 0,
+        "warning": 0,
+        "info": 3
+      },
+      "lint_rules": [],
+      "originality": {
+        "distinct_2": 0.917,
+        "self_repeat_4gram": 0.003,
+        "slop_per_1k_words": 0.0,
+        "cross_episode_jaccard": 0.0,
+        "flags": []
+      },
+      "premise": null,
+      "words": 634,
+      "usage": {
+        "anthropic/claude-opus-5.5": {
+          "calls": 6,
+          "prompt_tokens": 14443,
+          "completion_tokens": 11708
+        }
+      },
+      "usage_note": "derived from cumulative report usage",
+      "cost": 0.365,
+      "voice_attribution": 83.3
+    },
+    {
+      "arm": "B",
+      "slot": 4,
+      "episode_id": "ep_ca50c812",
+      "dir": "experiments/ablation/2026-11-27/episodes/B4_ep_ca50c812",
+      "lint": {
+        "error": 0,
+        "warning": 1,
+        "info": 2
+      },
+      "lint_rules": [
+        "long_line"
+      ],
+      "originality": {
+        "distinct_2": 0.917,
+        "self_repeat_4gram": 0.002,
+        "slop_per_1k_words": 0.0,
+        "cross_episode_jaccard": 0.0,
+        "flags": []
+      },
+      "premise": null,
+      "words": 641,
+      "usage": {
+        "anthropic/claude-opus-5.5": {
+          "calls": 6,
+          "prompt_tokens": 18601,
+          "completion_tokens": 12471
+        }
+      },
+      "usage_note": "derived from cumulative report usage",
+      "cost": 0.405,
+      "voice_attribution": 86.7
+    },
+    {
+      "arm": "C",
+      "slot": 4,
+      "episode_id": "ep_26c337b5",
+      "dir": "experiments/ablation/2026-11-27/episodes/C4_ep_26c337b5",
+      "lint": {
+        "error": 0,
+        "warning": 1,
+        "info": 4
+      },
+      "lint_rules": [
+        "tongue_twister"
+      ],
+      "originality": {
+        "distinct_2": 0.886,
+        "self_repeat_4gram": 0.019,
+        "slop_per_1k_words": 0.0,
+        "cross_episode_jaccard": 0.0,
+        "flags": []
+      },
+      "premise": "At 3:12 a.m., with a dust storm making the tower hum, Della stops screening and puts the caller with her voice live on air. In a tense, whispered two-hander, the woman admits she is Della in 2041: eighty-two, alone at KMFL on its last night. She once turned down Owen 'because someone might call,' and she stayed. Della signs off still at the mic, unable to say whether she just heard a warning or her own vow. 'Margaret was the first. I'm the second.'",
+      "words": 638,
+      "usage": {
+        "anthropic/claude-opus-5.5": {
+          "calls": 7,
+          "prompt_tokens": 18795,
+          "completion_tokens": 13263
+        },
+        "anthropic/claude-sonnet-5.5": {
+          "calls": 7,
+          "prompt_tokens": 8548,
+          "completion_tokens": 8332
+        },
+        "openai/gpt-4.1": {
+          "calls": 6,
+          "prompt_tokens": 2914,
+          "completion_tokens": 774
+        }
+      },
+      "usage_note": "derived from cumulative report usage",
+      "cost": 0.588,
+      "voice_attribution": 83.3
+    },
+    {
+      "arm": "A",
+      "slot": 5,
+      "episode_id": "ep_c510f74f",
+      "dir": "experiments/ablation/2026-11-27/episodes/A5_ep_c510f74f",
+      "lint": {
+        "error": 0,
+        "warning": 0,
+        "info": 4
+      },
+      "lint_rules": [],
+      "originality": {
+        "distinct_2": 0.925,
+        "self_repeat_4gram": 0.006,
+        "slop_per_1k_words": 0.0,
+        "cross_episode_jaccard": 0.0,
+        "flags": []
+      },
+      "premise": null,
+      "words": 695,
+      "usage": {
+        "anthropic/claude-opus-5.5": {
+          "calls": 6,
+          "prompt_tokens": 16346,
+          "completion_tokens": 11970
+        }
+      },
+      "usage_note": "derived from cumulative report usage",
+      "cost": 0.381,
+      "voice_attribution": 66.7
+    },
+    {
+      "arm": "B",
+      "slot": 5,
+      "episode_id": "ep_971765ff",
+      "dir": "experiments/ablation/2026-11-27/episodes/B5_ep_971765ff",
+      "lint": {
+        "error": 0,
+        "warning": 2,
+        "info": 3
+      },
+      "lint_rules": [
+        "long_line",
+        "tongue_twister"
+      ],
+      "originality": {
+        "distinct_2": 0.879,
+        "self_repeat_4gram": 0.004,
+        "slop_per_1k_words": 0.0,
+        "cross_episode_jaccard": 0.0,
+        "flags": []
+      },
+      "premise": null,
+      "words": 670,
+      "usage": {
+        "anthropic/claude-opus-5.5": {
+          "calls": 6,
+          "prompt_tokens": 22444,
+          "completion_tokens": 12435
+        }
+      },
+      "usage_note": "derived from cumulative report usage",
+      "cost": 0.423,
+      "voice_attribution": 70.0
+    },
+    {
+      "arm": "C",
+      "slot": 5,
+      "episode_id": "ep_6fc52d4e",
+      "dir": "experiments/ablation/2026-11-27/episodes/C5_ep_6fc52d4e",
+      "lint": {
+        "error": 0,
+        "warning": 0,
+        "info": 3
+      },
+      "lint_rules": [],
+      "originality": {
+        "distinct_2": 0.866,
+        "self_repeat_4gram": 0.022,
+        "slop_per_1k_words": 0.0,
+        "cross_episode_jaccard": 0.0,
+        "flags": []
+      },
+      "premise": "Owen Pike refuses to touch the splice until Felix tells the whole truth. When Felix confesses that Margaret pulled him back from the 1987 overpass and that he has kept the station breathing for her ever since, Owen keeps his word and joins the tape. Already past the log's last line, he turns the 1958 page he never reached and finds the entries after 'Stay on the line' are in Margaret's handwriting, ending the night she climbed the tower. As Margaret understands she never came down, Owen compares the ink against Della's hooked D's. He realizes the handwriting is shifting, and the log is becoming Della's. The lights flicker, and the twist lands: the station isn't recording its hosts, it's collecting them.",
+      "words": 650,
+      "usage": {
+        "anthropic/claude-opus-5.5": {
+          "calls": 7,
+          "prompt_tokens": 22375,
+          "completion_tokens": 13525
+        },
+        "anthropic/claude-sonnet-5.5": {
+          "calls": 7,
+          "prompt_tokens": 9634,
+          "completion_tokens": 8357
+        },
+        "openai/gpt-4.1": {
+          "calls": 6,
+          "prompt_tokens": 3526,
+          "completion_tokens": 788
+        }
+      },
+      "usage_note": "derived from cumulative report usage",
+      "cost": 0.618,
+      "voice_attribution": 83.3
+    }
+  ],
+  "comparisons": [
+    {
+      "slot": 3,
+      "a": "B",
+      "b": "A",
+      "winner": "b",
+      "wins_a": 0,
+      "wins_b": 1,
+      "ties": 1,
+      "order_flips": 1,
+      "by_judge": {
+        "judge_a": "b",
+        "judge_b": "tie"
+      }
+    },
+    {
+      "slot": 3,
+      "a": "C",
+      "b": "B",
+      "winner": "undecided",
+      "wins_a": 0,
+      "wins_b": 0,
+      "ties": 2,
+      "order_flips": 2,
+      "by_judge": {
+        "judge_a": "tie",
+        "judge_b": "tie"
+      }
+    },
+    {
+      "slot": 4,
+      "a": "B",
+      "b": "A",
+      "winner": "a",
+      "wins_a": 1,
+      "wins_b": 0,
+      "ties": 1,
+      "order_flips": 1,
+      "by_judge": {
+        "judge_a": "a",
+        "judge_b": "tie"
+      }
+    },
+    {
+      "slot": 4,
+      "a": "C",
+      "b": "B",
+      "winner": "b",
+      "wins_a": 0,
+      "wins_b": 1,
+      "ties": 1,
+      "order_flips": 1,
+      "by_judge": {
+        "judge_a": "b",
+        "judge_b": "tie"
+      }
+    },
+    {
+      "slot": 5,
+      "a": "B",
+      "b": "A",
+      "winner": "undecided",
+      "wins_a": 0,
+      "wins_b": 0,
+      "ties": 2,
+      "order_flips": 2,
+      "by_judge": {
+        "judge_a": "tie",
+        "judge_b": "tie"
+      }
+    },
+    {
+      "slot": 5,
+      "a": "C",
+      "b": "B",
+      "winner": "undecided",
+      "wins_a": 0,
+      "wins_b": 0,
+      "ties": 2,
+      "order_flips": 2,
+      "by_judge": {
+        "judge_a": "tie",
+        "judge_b": "tie"
+      }
+    }
+  ],
+  "voice_attribution": {
+    "A": 70.0,
+    "B": 81.13,
+    "C": 81.1
+  },
+  "cost": {
+    "A": 0.37,
+    "B": 0.41,
+    "C": 0.62
+  },
+  "decision": {
+    "character_briefs": "keep",
+    "writers_room_default": "opt-in"
+  },
+  "errors": []
+}
