@@ -83,3 +83,7 @@ Added per-show sound settings (`sound/mix.json`: mix preset balanced/intimate/ci
 - Result (`experiments/ablation/2026-11-27/report.md`): voice attribution A 70.0 % / B 81.1 % / C 81.1 %; cost per script A $0.37 / B $0.41 / C $0.62. Pairwise: B vs A 1-1 (one undecided); C vs B 0-1 (two undecided).
 - Decision: character briefs **keep** (+11 points for +$0.04); writers room stays **opt-in** (+50 % cost, no preference win). Both already the defaults.
 - Caveat: judge_b (gpt-4.1) tied all 6 pairs (position flips), so preference rests on judge_a alone; 3 slots is a small sample. Measuring cost ≈ $0.5. OpenAI direct account still has no credits (fallback via OpenRouter worked).
+- Judge fix: the GPT-4.1 judge picked "Text 1" in 6/6 answers and judge_a lost 3/12 answers as prose/cut-off; prompt now asks for an analysis of both texts before the verdict, 600 tokens, verdict also read from prose. Re-probe: judge_b consistent on 1/3 pairs (was 0/6); remaining pairs flip with order (close scripts). Option: a stronger non-Claude model for judge_b.
+- gitignore: `assets/library/` (SFX cache, rights unknown/non-commercial) and voice clone samples stay out of the public repo.
+- Episode 3 "Demolition Weather" `ep_9a15e04a` written + rendered: 654 words, lint 0/0, no originality flags, 5:22, 68/68 lines, 44/44 cues; ≈ $0.40. Awaiting listen (`3_Demolition_Weather.mp3` on Desktop), then `approve-episode`. Suite: 143 passed.
+- `feature/upgrade-v5` merged to `main` (user approved 2026-12-11).
