@@ -133,3 +133,14 @@ def test_t09a_renamed_copy_trips_all_four_and_real_season_trips_none():
     assert {'same_opening', 'shared_4grams', 'same_structure',
             'same_emotional_contour'} <= set(copy['flags'])
     assert originality.metrics(e2, [], [e1])['flags'] == []
+
+
+def test_judge_reads_prose_and_cut_off_answers(monkeypatch):
+    from story_os import judge, llm
+    answers = iter(['Text 1 reads better. "winner": 2, "analysis": "cut off mid-',
+                    'Text 2 is clearer by ear, but no verdict given',
+                    '{"analysis": "both fine", "winner": 1}'])
+    monkeypatch.setattr(llm, 'complete', lambda *a, **k: next(answers))
+    assert judge._ask('judge_a', 'q', '', 'x', 'y') == 2
+    assert judge._ask('judge_a', 'q', '', 'x', 'y') == 0
+    assert judge._ask('judge_a', 'q', '', 'x', 'y') == 1

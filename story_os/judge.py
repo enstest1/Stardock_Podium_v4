@@ -10,13 +10,18 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any, Dict, List
 
 logger = logging.getLogger(__name__)
 
 SYSTEM = ('You are a strict, fair story judge. Compare two texts on the '
-          'question only. Answer JSON: {"winner": 1 or 2 or 0, "reason": "..."} '
+          'question only. Which text comes first says nothing about quality. '
+          'Weigh concrete strengths and faults of BOTH texts before deciding. '
+          'Reply with JSON only, no other text: '
+          '{"analysis": "<2-4 sentences on both texts>", "winner": 1 or 2 or 0} '
           '(0 = no meaningful difference).')
+_WINNER = re.compile(r'"?winner"?\s*[:=]\s*"?([012])')
 
 
 def _ask(role: str, question: str, context: str, t1: str, t2: str) -> int:
@@ -24,13 +29,21 @@ def _ask(role: str, question: str, context: str, t1: str, t2: str) -> int:
     user = (f'QUESTION: {question}\n' + (f'CONTEXT: {context}\n' if context else '')
             + f'\nText 1:\n{t1}\n\nText 2:\n{t2}')
     try:
-        raw = llm.complete(role, SYSTEM, user, json=True, max_tokens=200, temperature=0.0)
+        # analysis comes before the verdict (less position bias); room for both
+        raw = llm.complete(role, SYSTEM, user, json=True, max_tokens=600, temperature=0.0)
+    except Exception as e:
+        logger.warning('Judge %s failed (%s); counted as tie', role, e)
+        return 0
+    try:
         start, end = raw.find('{'), raw.rfind('}')
         w = int(json.loads(raw[start:end + 1]).get('winner', 0))
-        return w if w in (0, 1, 2) else 0
-    except Exception as e:
-        logger.warning('Judge %s answer unusable (%s); counted as tie', role, e)
-        return 0
+    except (ValueError, TypeError, AttributeError):
+        m = _WINNER.search(raw)        # prose or cut-off JSON that still names a winner
+        if not m:
+            logger.warning('Judge %s answer unusable (%r); counted as tie', role, raw[:120])
+            return 0
+        w = int(m.group(1))
+    return w if w in (0, 1, 2) else 0
 
 
 def compare(a: str, b: str, question: str, context: str = '') -> Dict[str, Any]:
