@@ -30,8 +30,8 @@
         }
       },
       "usage_note": "derived from cumulative report usage",
-      "cost": 0.366,
-      "voice_attribution": 60.0
+      "cost": 0.293,
+      "voice_attribution": 66.7
     },
     {
       "arm": "B",
@@ -61,8 +61,8 @@
         }
       },
       "usage_note": "derived from cumulative report usage",
-      "cost": 0.403,
-      "voice_attribution": 86.7
+      "cost": 0.322,
+      "voice_attribution": 90.0
     },
     {
       "arm": "C",
@@ -102,8 +102,8 @@
         }
       },
       "usage_note": "derived from cumulative report usage",
-      "cost": 0.64,
-      "voice_attribution": 76.7
+      "cost": 0.494,
+      "voice_attribution": 70.0
     },
     {
       "arm": "A",
@@ -133,7 +133,7 @@
         }
       },
       "usage_note": "derived from cumulative report usage",
-      "cost": 0.365,
+      "cost": 0.292,
       "voice_attribution": 83.3
     },
     {
@@ -166,8 +166,8 @@
         }
       },
       "usage_note": "derived from cumulative report usage",
-      "cost": 0.405,
-      "voice_attribution": 86.7
+      "cost": 0.324,
+      "voice_attribution": 96.7
     },
     {
       "arm": "C",
@@ -209,8 +209,8 @@
         }
       },
       "usage_note": "derived from cumulative report usage",
-      "cost": 0.588,
-      "voice_attribution": 83.3
+      "cost": 0.453,
+      "voice_attribution": 86.7
     },
     {
       "arm": "A",
@@ -240,7 +240,7 @@
         }
       },
       "usage_note": "derived from cumulative report usage",
-      "cost": 0.381,
+      "cost": 0.305,
       "voice_attribution": 66.7
     },
     {
@@ -274,8 +274,8 @@
         }
       },
       "usage_note": "derived from cumulative report usage",
-      "cost": 0.423,
-      "voice_attribution": 70.0
+      "cost": 0.338,
+      "voice_attribution": 76.7
     },
     {
       "arm": "C",
@@ -315,7 +315,7 @@
         }
       },
       "usage_note": "derived from cumulative report usage",
-      "cost": 0.618,
+      "cost": 0.476,
       "voice_attribution": 83.3
     }
   ],
@@ -326,12 +326,12 @@
       "b": "A",
       "winner": "b",
       "wins_a": 0,
-      "wins_b": 1,
-      "ties": 1,
-      "order_flips": 1,
+      "wins_b": 2,
+      "ties": 0,
+      "order_flips": 0,
       "by_judge": {
         "judge_a": "b",
-        "judge_b": "tie"
+        "judge_b": "b"
       }
     },
     {
@@ -339,13 +339,13 @@
       "a": "C",
       "b": "B",
       "winner": "undecided",
-      "wins_a": 0,
-      "wins_b": 0,
-      "ties": 2,
-      "order_flips": 2,
+      "wins_a": 1,
+      "wins_b": 1,
+      "ties": 0,
+      "order_flips": 0,
       "by_judge": {
-        "judge_a": "tie",
-        "judge_b": "tie"
+        "judge_a": "b",
+        "judge_b": "a"
       }
     },
     {
@@ -368,52 +368,52 @@
       "b": "B",
       "winner": "b",
       "wins_a": 0,
-      "wins_b": 1,
-      "ties": 1,
-      "order_flips": 1,
+      "wins_b": 2,
+      "ties": 0,
+      "order_flips": 0,
       "by_judge": {
         "judge_a": "b",
-        "judge_b": "tie"
+        "judge_b": "b"
       }
     },
     {
       "slot": 5,
       "a": "B",
       "b": "A",
-      "winner": "undecided",
+      "winner": "b",
       "wins_a": 0,
-      "wins_b": 0,
-      "ties": 2,
-      "order_flips": 2,
+      "wins_b": 1,
+      "ties": 1,
+      "order_flips": 1,
       "by_judge": {
         "judge_a": "tie",
-        "judge_b": "tie"
+        "judge_b": "b"
       }
     },
     {
       "slot": 5,
       "a": "C",
       "b": "B",
-      "winner": "undecided",
-      "wins_a": 0,
+      "winner": "a",
+      "wins_a": 1,
       "wins_b": 0,
-      "ties": 2,
-      "order_flips": 2,
+      "ties": 1,
+      "order_flips": 1,
       "by_judge": {
         "judge_a": "tie",
-        "judge_b": "tie"
+        "judge_b": "a"
       }
     }
   ],
   "voice_attribution": {
-    "A": 70.0,
-    "B": 81.13,
-    "C": 81.1
+    "A": 72.23,
+    "B": 87.8,
+    "C": 80.0
   },
   "cost": {
-    "A": 0.37,
-    "B": 0.41,
-    "C": 0.62
+    "A": 0.3,
+    "B": 0.33,
+    "C": 0.47
   },
   "decision": {
     "character_briefs": "keep",
